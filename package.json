@@ -1,0 +1,24 @@
+{
+  "name": "riftline",
+  "version": "2.1.0",
+  "private": true,
+  "license": "LicenseRef-MITNC-1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "release-asset": "node tools/build.mjs --release-asset",
+    "test": "node tests/economy.mjs && node tests/field-check.mjs && node tests/op-check.mjs && node tests/fleet-check.mjs && node tools/build.mjs --test && node tests/play.mjs",
+    "verify": "node tests/verify.mjs && node tests/journey.mjs && node tests/market.mjs && node tests/guns.mjs",
+    "release": "node tools/build.mjs && node tests/release.mjs",
+    "test:v2": "node tools/build.mjs --test && node tests/input.mjs && node tests/session.mjs && node tests/actor-check.mjs && node tests/field-zones.mjs --full && node tests/fleet-drive.mjs && node tests/longarms-expansion.mjs && node tests/v2-menu.mjs && node tests/v2-combat.mjs 4 5 && node tests/v2-control.mjs",
+    "stability": "node tests/recoil.mjs && node tests/field-stability.mjs && node tests/field-stability-renderer.mjs && node tools/build.mjs --test && node tests/impact.mjs && node tests/recovery.mjs && node tests/stress.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "lucide": "1.96.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7",
+    "playwright-core": "1.64.1"
+  }
+}

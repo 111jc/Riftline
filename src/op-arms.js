@@ -1,0 +1,543 @@
+import * as T from 'three';
+import {Batch, PI, TAU, HALF, clamp, smooth, ramp, surface, iron} from './op-geometry.js';
+import {finish, setFinish} from './op-finish.js';
+import {weapons, buildGun} from './op-weapons.js';
+import {hands} from './op-hands.js';
+import {gearQuality} from './op-quality.js';
+
+const vertex=`
+varying vec2 glassXY;
+varying vec3 lensReflection;
+void main(){
+  glassXY=position.xy;
+  vec4 p=modelViewMatrix*vec4(position,1.);
+  lensReflection=reflect(normalize(p.xyz),normalize(normalMatrix*normal));
+  gl_Position=projectionMatrix*p;
+}`;
+const film=`
+uniform float opticGrade;
+uniform vec3 lensLight;
+varying vec3 lensReflection;
+float dustGlass(vec2 p){
+  vec3 k=fract(vec3(p.xyx)*vec3(.2275,.2526,.2977));
+  k+=dot(k,k.yzx+31.41);
+  return fract((k.x+k.y)*k.z);
+}
+float moteGlass(vec2 p,float scale){
+  vec2 q=p*scale;
+  float dust=dustGlass(floor(q));
+  float a=smoothstep(.91,.998,dust);
+  float b=1.-smoothstep(.018,.18,length(fract(q)-vec2(.37,.62)));
+  return a*b;
+}
+`;
+const reflex=`
+${film}
+uniform float radius, roundLens, focus, reticle;
+varying vec2 glassXY;
+void main(){
+  vec2 p=glassXY/radius;
+  float r=length(p),w=max(.004,fwidth(r)*.65);
+  float dist=mix(max(abs(p.x),abs(p.y)),r,roundLens);
+  float opacity=.048+.115*pow(dist,3.);
+  vec3 color=mix(vec3(.13,.27,.32),vec3(.19,.43,.48),.5+p.y*.48);
+  opacity+=.07*smoothstep(.55,.97,p.x-p.y*.75);
+  if(opticGrade>1.5){
+    vec3 R=normalize(lensReflection+vec3(p*.074,0.));
+    float sky=smoothstep(-.068,.118,R.y);
+    float sun=pow(max(dot(R,lensLight),0.),27.);
+    float field=smoothstep(.64,1.02,dist);
+    float yaw=R.x*.63+R.y*.48;
+    float sweep=exp(-abs(p.y-.32*p.x-.58+1.82*yaw)*17.);
+    vec3 edgeHue=mix(vec3(.035,.29,.39),vec3(.49,.116,.075),.5+.5*sin(4.*yaw+2.3*p.x+1.57));
+    color=mix(vec3(.025,.065,.086),edgeHue,.77*field+.24*sky);
+    opacity=.037+.087*sky+.145*field+.154*sun+.088*sweep;
+    float fringe=smoothstep(.89,.972,dist)*(1.-smoothstep(.972,1.007,dist));
+    color+=vec3(.056,.127,.124)*fringe+vec3(.235,.32,.37)*sweep;
+    color+=sun*vec3(.91,.72,.45);
+    opacity+=.17*fringe;
+    if(opticGrade>3.5){
+      float grain=moteGlass(p,13.)+moteGlass(p*1.85,17.);
+      float hairs=smoothstep(.96,.985,cos((p.x+p.y*.32+.2)*89.))*step(.744,dist)*.07;
+      color+=vec3(.64,.75,.79)*(grain*.42+hairs);
+      opacity+=grain*.19+hairs;
+    }
+    opacity*=mix(1.58,.71,focus);
+  }
+  float dotR=1.-smoothstep(.037-w,.037+w,r);
+  float ring=(1.-smoothstep(.009,.009+w,abs(r-.225)))*smoothstep(.044,.044+w,min(abs(p.y),abs(p.x)));
+  if(reticle>2.5){
+    ring=1.-smoothstep(.012,.012+w,abs(r-.27));
+    ring=max(ring,(1.-smoothstep(.01,.01+w,min(abs(p.x),abs(p.y))))*step(.235,r)*step(r,.345));
+  }else if(reticle>1.5){
+    ring=(1.-smoothstep(.012,.012+w,abs(abs(p.x)*.72+p.y+.085)))*step(abs(p.x),.17);
+  }else if(reticle>.5){
+    ring=0.;dotR=1.-smoothstep(.051-w,.051+w,r);
+  }
+  float glow=.35*exp(-r*15.)+dotR+ring*.8;
+  color=mix(color,vec3(1.,.13,.045),min(1.,glow*3.));
+  if(opticGrade>1.5){
+    color+=vec3(.74,.211,.049)*dotR;
+    opacity=max(opacity,.35*focus*exp(-r*10.));
+  }
+  gl_FragColor=vec4(color, (1.-smoothstep(.98,1.04,dist))*max(opacity,min(1.,glow)*focus));
+}`;
+// Scope optics are evaluated in camera space so the world can magnify without
+// magnifying the decals, and the bore stays centred at every display resolution.
+const marksman=`
+${film}
+uniform float focus, jump, reticle, fieldScale;
+varying vec2 glassXY;
+float stadia(vec2 p,float target){
+  p=abs(p.x)>.029?vec2(5.):p/.018;
+  float x=abs(p.x),y=abs(p.y);
+  float horizontal=max(1.-smoothstep(.074,.17,abs(y-.7)),1.-smoothstep(.074,.17,y))*step(x,.43);
+  float vertical=(1.-smoothstep(.072,.15,abs(x-.39)))*step(y,.69);
+  if(target<2.5)vertical*=step(0.,p.x*p.y);
+  else if(target<4.5){
+    horizontal*=step(y,.21);
+    vertical*=step(0.,max(p.x,p.y));
+  }else vertical*=step(min(p.x,p.y),0.);
+  return max(horizontal,vertical);
+}
+void main(){
+  vec2 p=glassXY*(fieldScale+jump*.48);
+  float r=length(p),w=max(.0005,fwidth(p.x));
+  float vignette=.025+.49*pow(min(r,1.),7.);
+  vec3 color=vec3(.028,.065,.077);
+  float opacity=vignette;
+  if(r>.983){
+    float a=atan(p.y,p.x);
+    float bevel=exp(-abs(r-1.025)*96.)*.23+exp(-abs(r-1.116)*112.)*.16;
+    float ring=step(1.041,r)*step(r,1.105);
+    float fluting=.72+.28*cos(a*120.);
+    color=vec3(.013,.018,.021)+vec3(.93,.97,1.)*(bevel+ring*.116*fluting)*(.67+.46*sin(a+.38));
+    opacity=.98;
+    if(opticGrade>1.5){
+      float ridge=step(1.114,r)*step(r,1.161);
+      float thread=.5+.5*cos((r+.003*sin(a))*638.);
+      float sun=.5+.5*dot(normalize(lensLight.xy+vec2(.001)),vec2(cos(a),sin(a)));
+      float etched=step(.976,cos(72.*a))*step(1.13,r)*step(r,1.155);
+      color+=vec3(.86,.9,.97)*(.042+.18*sun)*ridge*(thread*.54+.39);
+      color+=vec3(.51,.46,.33)*etched*.42;
+      color+=vec3(.072,.088,.099)*pow(sun,8.)*fluting*ring;
+      color+=vec3(.044,.039,.034)*dustGlass(floor(p*311.))*ridge;
+    }
+  }else if(opticGrade>1.5){
+    float edge=smoothstep(.55,1.,r);
+    float reflection=exp(-19.*abs(length(p+vec2(.33,-.37))-1.33));
+    float glare=reflection*edge;
+    color+=vec3(.02,.17,.214)*glare+vec3(.01,.069,.041)*edge;
+    opacity+=.032*glare+.028*edge;
+    if(opticGrade>3.5){
+      color+=.33*edge*moteGlass(p,88.);
+      color+=vec3(.078,.061,.033)*smoothstep(.93,.99,r);
+    }
+  }
+  float sx=abs(p.x),sy=abs(p.y);
+  float thickness=mix(.00135,.008,smoothstep(.53,.58,max(sx,sy)));
+  float crosshair=1.-smoothstep(thickness,thickness+w,min(sx,sy));
+  crosshair*=smoothstep(.022,.024,r)*step(r,.977);
+  vec2 tick=abs(fract(p*13.+.5)-.5)/13.;
+  float vTick=(1.-smoothstep(.0012,.0012+w,tick.x))*step(sy,.018)*step(sx,.53)*step(.036,sx);
+  float hTick=(1.-smoothstep(.0012,.0012+w,tick.y))*step(sx,.018)*step(sy,.53)*step(.036,sy);
+  float hold=step(.102,-p.y)*step(-p.y,.514)*step(sx,-p.y*.44)*step(tick.y,.0019)*step(tick.x,.004);
+  float lines=max(max(crosshair,hold),max(vTick,hTick));
+  if(opticGrade>1.5){
+    float mil=1./13.;
+    for(int i=1;i<=3;i++){
+      float d=float(i)*2.;
+      lines=max(lines,stadia(vec2(p.x-.047,p.y+d*mil),d));
+      float rule=step(abs(p.y+d*mil),.0016)*step(sx,.033);
+      lines=max(lines,rule);
+    }
+  }
+  float ret=1.-smoothstep(.006,.006+w,r);
+  ret+=step(r,.049)*step(.045,r)*step(.012,min(sx,sy));
+  if(reticle>.5){
+    float line=1.-smoothstep(.00155,.00155+w,min(sx,sy));
+    float mainCross=line*step(r,.973)*step(.021,r);
+    float dotTrain=1.-smoothstep(.004,.004+w,min(length(vec2(tick.x,p.y)),length(vec2(tick.y,p.x))));
+    float ringMark=1.-smoothstep(.002,.002+w,abs(r-.061));
+    ret=1.-smoothstep(.0045,.0045+w,r);
+    if(reticle<1.5){
+      // LX-98. Alternating mil dots and a calibrated windage tree.
+      lines=max(lines,dotTrain*step(.06,r)*step(r,.70));
+      lines=max(lines,step(tick.y,.0015)*step(sx,-p.y*.33)*step(.21,-p.y)*step(-p.y,.48));
+      ret=max(ret,ringMark*step(.018,min(sx,sy)));
+    }else if(reticle<2.5){
+      // SR-40. Thin central duplex, split red ring.
+      lines=mainCross;
+      lines=max(lines,step(.41,r)*step(r,.975)*step(min(sx,sy),.011)*step(p.y,.45));
+      lines=max(lines,hTick*step(p.y,-.05));
+      ret=max(ret,(1.-smoothstep(.002,.003+w,abs(r-.102)))*step(.027,min(sx,sy)));
+    }else if(reticle<3.5){
+      // M-105. Floating dot and fine graduated holds.
+      lines=max(lines*.92,step(.17,-p.y)*step(-p.y,.55)*step(sx,-p.y*.65)*step(tick.y,.0018)
+        *step(abs(fract(p.x*52.+.5)-.5),.082));
+      lines*=step(.027,r);
+      ret=max(ret,step(.018,r)*step(r,.029)*line);
+    }else if(reticle<4.5){
+      // XR-50. Broad side posts with circular range holds.
+      lines=max(mainCross,max(vTick,hTick));
+      lines=max(lines,step(sy,.012)*step(.29,sx)*step(r,.97));
+      for(int n=1;n<5;n++){
+        float d=float(n)*.11;
+        lines=max(lines,1.-smoothstep(.0012,.0012+w,abs(length(p+vec2(0.,d))-.022)));
+      }
+      ret=max(ret,ringMark);
+    }else if(reticle<5.5){
+      // DR-16. Horseshoe reticle for fast follow-up shots.
+      lines=max(step(.21,sx)*step(sy,.006)*step(r,.975),hTick*step(p.y,-.055));
+      lines=max(lines,step(.069,-p.y)*step(sx,.0027)*step(r,.975));
+      ret=max(ret,(1.-smoothstep(.009,.009+w,abs(r-.117)))*step(-.066,p.y));
+    }else{
+      // CR-8. Subtension arc and staggered chevrons.
+      lines=step(.085,sx)*step(sy,.0028)*step(r,.975);
+      lines=max(lines,vTick*step(.085,sx));
+      float arc=.174+.92*pow(abs(p.x+.165),1.72);
+      lines=max(lines,step(p.x,-.155)*step(-.526,p.x)*max(step(abs(p.y+arc),.0022),step(abs(p.y+.35),.0024)));
+      for(int n=0;n<4;n++){
+        float a=abs(p.y+sx*.69+.098*float(n));
+        float chevron=(1.-smoothstep(.003,.003+w,a))*step(sx,.034);
+        if(n==0)ret=max(ret,chevron);else lines=max(lines,chevron);
+      }
+    }
+  }
+  color=mix(color,vec3(.015,.018,.014),lines);
+  opacity=max(opacity,lines);
+  color=mix(color,vec3(1.,.19,.055),ret);
+  opacity=max(ret,opacity);
+  gl_FragColor=vec4(color,opacity*focus);
+}`;
+function glass(scope){
+  const geometry=new T.PlaneGeometry(scope?4:.065,scope?.36:.065);
+  const material=new T.ShaderMaterial({
+    uniforms:{radius:{value:.02},roundLens:{value:0},focus:{value:1},jump:{value:0},
+      opticGrade:gearQuality,lensLight:{value:new T.Vector3(.78,.62,-.32).normalize()},
+      reticle:{value:0},fieldScale:{value:11.28}},
+    vertexShader:vertex,fragmentShader:scope?marksman:reflex,
+    transparent:true,depthWrite:false,depthTest:!scope,toneMapped:false
+  });
+  const mesh=new T.Mesh(geometry,material);
+  mesh.frustumCulled=false;mesh.visible=false;
+  mesh.renderOrder=scope?30:6;
+  mesh.position.z=-.2;
+  mesh.name=scope?'MR-72 / mil reticle':'Illuminated reflex collimator';
+  return mesh;
+}
+function ejected(scene,material){
+  const batch=new Batch(),brass=iron(0xc79e58),shadow=surface(0x231a15,.78,.2);
+  batch.cyl('z',0,0,0,5.3,33,brass,8);
+  batch.cyl('z',0,0,17,5.9,3,brass,8);
+  batch.cyl('z',0,0,-18,3.4,5,brass,8,5.3);
+  batch.cyl('z',0,0,-21,3.6,4,brass,8);
+  batch.cyl('z',0,0,-23.1,3.2,.45,shadow,8);
+  const shotgun=new Batch(),caseRed=surface(0xb43025,.66,.05);
+  shotgun.cyl('z',0,0,-3,6.1,30,caseRed,10);
+  shotgun.cyl('z',0,0,15,6.27,9,brass,10);
+  shotgun.cyl('z',0,0,19,7.32,2,brass,10);
+  shotgun.cyl('z',0,0,-18.35,5,.86,shadow,10);
+  const count=9,brassGeo=batch.bake(),shotGeo=shotgun.bake();
+  const mesh=new T.InstancedMesh(brassGeo,material,count);
+  mesh.name='Spent casings';mesh.frustumCulled=false;
+  mesh.count=0;mesh.visible=false;scene.add(mesh);
+  const data=Array.from({length:count},()=>({p:new T.Vector3(),v:new T.Vector3(),life:0,spin:0,scale:1}));
+  const tmp=new T.Object3D();
+  let next=0;
+  return {
+    set(s){
+      mesh.geometry=s.proto===3?shotGeo:brassGeo;
+      for(const b of data)b.life=0;
+    },
+    emit(root,index,drum=0){
+      const b=data[next++%count];
+      const s=weapons[index];
+      b.p.set(drum?-.069+.01*Math.cos(drum):.032,drum?-.02+.009*Math.sin(drum):.005,drum?.009:(s.action==='bolt'?.034:-.038)).applyMatrix4(root.matrix);
+      if(drum)b.v.set(-.36-Math.random()*.42,-.19+Math.random()*.32,.32+Math.random()*.16);
+      else b.v.set(1.65+Math.random()*.68,.84+Math.random()*.71,.25+Math.random()*.36);
+      b.v.applyQuaternion(root.quaternion);
+      b.spin=4+Math.random()*4;b.life=.34;
+      b.scale=[1,.64,1.29,1.62,1.12,.69][s.proto]*(s.heavy?1.46:1);
+    },
+    update(dt){
+      let n=0;
+      for(const b of data){
+        if((b.life-=dt)<=0)continue;
+        b.v.y-=dt*10.4;b.p.addScaledVector(b.v,dt);
+        tmp.position.copy(b.p);tmp.rotation.set(b.life*b.spin*6,b.life*17,b.life*29);
+        tmp.scale.setScalar(b.scale);tmp.updateMatrix();
+        mesh.setMatrixAt(n++,tmp.matrix);
+      }
+      mesh.visible=n>0;mesh.count=n;
+      if(n)mesh.instanceMatrix.needsUpdate=true;
+    },
+    dispose(){mesh.removeFromParent();brassGeo.dispose();shotGeo.dispose();mesh.dispose();}
+  };
+}
+const idlePos=[
+  [.139,-.17,-.331],[.127,-.159,-.333],[.142,-.177,-.35],
+  [.135,-.157,-.328],[.149,-.188,-.353],[.119,-.137,-.413]
+];
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sin=Math.sin,cos=Math.cos;
+const pulse=(t,a,b,c,d)=>ramp(a,b,t)*(1-ramp(c,d,t));
+const pivotOffset=new T.Vector3();
+function pivot(mesh,y,z,dx=0,dy=0,dz=0){
+  pivotOffset.set(0,y,z).applyQuaternion(mesh.quaternion);
+  mesh.position.set(dx,y+dy,z+dz).sub(pivotOffset);
+}
+const reticles=[0,0,0,0,0,0,1,2,1,3,1,1,2,0,3,2,1,3,2,1,1,2,3,4,5,6,1,2,3,0,
+  1,0,2,3,1,3,2,1,0,3,1,2];
+const charging={
+  15:[45,3,-11],16:[-38,4,5],17:[-43,12,-78],18:[-40,4,5],19:[-42,4,5],
+  23:[67,2,-23],24:[53,2,-23],25:[53,2,-23],26:[49,4,-54],27:[-46,8,-3],
+  28:[54,6,-1],29:[47,3,-11]
+};
+
+// The gun and both hands have their own depth pass. Offsets and the returned
+// muzzle position are in camera space, independent of the world's current FOV.
+export function createArms(scene,appearance){
+  const material=finish();
+  const root=new T.Group();root.name='First-person rig';
+  const [left,right]=hands(material,appearance);
+  const dot=glass(false),scope=glass(true);
+  let light=null;
+  const shells=ejected(scene,material);
+  const muzzle=new T.Vector3();
+  const magStart=new T.Vector3(),magNow=new T.Vector3(),support=new T.Vector3();
+  scene.add(root,scope);
+  root.add(left,right);
+  let rig,index=-1,spec,cycle=0,elapsed=90,lastKick=0;
+  let lastAmmo=-1,drumStep=0,lastLoad=0;
+  const coupler=new T.Vector3(),knob=new T.Vector3(),neutralHand=new T.Vector3(0,-.098,.037);
+  let moving=0,strafe=0,swingX=0,swingY=0;
+  function set(i,skin=0){
+    setFinish(material,skin);
+    if(i===index)return;
+    if(rig){rig.release();root.remove(rig.root);}
+    index=weapons[i]?i:0;spec=weapons[index];
+    rig=buildGun(index,material);
+    shells.set(spec);
+    root.add(rig.root);
+    const pistol=spec.proto===5;
+    dot.position.set(0,spec.sight*.001,(spec.lens+1)*.001);
+    dot.material.uniforms.radius.value=spec.radius*.001;
+    dot.material.uniforms.roundLens.value=spec.scope==='tube'?1:0;
+    dot.material.uniforms.reticle.value=reticles[index]||0;
+    scope.material.uniforms.reticle.value=reticles[index]||0;
+    scope.material.uniforms.fieldScale.value=[11.05,11.71,10.92,11.18,11.87,11.42][index-20]||(index===35?11.21:index===36?11.62:11.28);
+    (rig.optic||(pistol?rig.bolt:rig.body)).add(dot);
+    dot.visible=spec.scope!=='marksman';scope.visible=false;root.visible=true;
+    rig.mag.visible=!['pump','tubeLoad'].includes(spec.action);
+    support.set((spec.handX??0)*.001,(spec.handY??(spec.action==='pump'?-23:0))*.001,spec.hand*.001);
+    if(pistol)support.set(.013,-.072,.034);
+    magStart.set((spec.magX??(index===4?-51:0))*.001,(spec.magY??(index===4?-125:pistol?-135:index===3?-57:-111))*.001,spec.mag*.001);
+    elapsed=90;lastKick=0;lastAmmo=-1;lastLoad=0;drumStep=0;
+    right.position.set(0,0,0);right.rotation.set(0,0,0);
+  }
+  function update(dt,state={}){
+    const {time=0,ads=0,speed=0,sprint=0,crouch=0,slide=0,recoil=0,reload=0,air=0,
+      swayX=0,swayY=0,swap=0,inspect=0}=state;
+    material.userData.gear.gearWrist.value.set(time,state.yaw||0,speed);
+    if(gearQuality.value>=2){
+      light??=scene.children.find(node=>node.isDirectionalLight);
+      if(light){
+        const l=dot.material.uniforms.lensLight.value.copy(light.position).normalize();
+        scope.material.uniforms.lensLight.value.copy(l);
+      }
+    }
+    const family=spec.proto;
+    const pistol=family===5,pump=spec.action==='pump',shotgun=pump||spec.action==='tubeLoad';
+    const dmr=spec.scope==='marksman',manual=spec.action==='bolt',revolver=spec.action==='revolver';
+    const topLoad=index===14,belt=spec.action==='belt',drum=spec.action==='drum',helix=spec.action==='helix';
+    const ammo=Number.isFinite(state.ammo)?state.ammo:-1;
+    const empty=ammo===0;
+    const raised=pulse(reload,0,.16,.77,1);
+    const aim=clamp(ads*(1-raised)*(1-swap));
+    const hip=1-aim;
+    const view=pulse(inspect,0,.21,.77,1)*hip*(1-raised);
+    const admire=view*Math.sin((inspect-.21)*TAU*1.35);
+    const look=ramp(-.6,-1.47,state.pitch??0)*hip*(1-raised)*(1-view);
+    const walk=clamp(speed)*(1-air);
+    const run=sprint*hip*(1-raised)*(1-view);
+    const kick=clamp(recoil);
+    const shot=(kick>.54&&kick>lastKick+.18)||(lastAmmo>=0&&ammo>=0&&ammo<lastAmmo);
+    const previous=elapsed;
+    elapsed=shot?0:elapsed+dt;lastKick=kick;
+    if(shot)drumStep=(drumStep+1)%6;
+    if(ammo>=0&&revolver)drumStep=(spec.capacity-ammo)%6;
+    lastAmmo=ammo;
+    cycle+=dt*(8.9+run*4.8)*(.6+walk*.4);
+    moving=lerp(moving,walk,1-Math.exp(-dt*14));
+    strafe=lerp(strafe,state.strafe||0,1-Math.exp(-dt*11));
+    swingX=lerp(swingX,swayX,1-Math.exp(-dt*14));
+    swingY=lerp(swingY,swayY,1-Math.exp(-dt*14));
+    const [ox,oy,oz]=idlePos[family];
+    const sway=hip*(1-view);
+    const bob=moving*(1+run*1.3)*(1-slide);
+    const idle=sin(time*1.77);
+    const step=sin(cycle);
+    const dip=cos(cycle*2+.28);
+    const hitPump=pump?pulse(elapsed,.15,.31,.35,.51):0;
+    const boltTime=elapsed*spec.rpm/60;
+    const lift=manual?Math.max(pulse(boltTime,.135,.294,.644,.79),pulse(reload,.65,.727,.833,.92)):0;
+    const draw=manual?Math.max(pulse(boltTime,.255,.432,.521,.69),pulse(reload,.718,.765,.791,.858)):0;
+    const workGrip=manual?Math.max(pulse(boltTime,.058,.219,.737,.891),pulse(reload,.594,.693,.884,.978)):0;
+    const recover=manual?pulse(boltTime,.042,.169,.695,.919)*(1-raised):0;
+    const handCharge=spec.charge||charging[index];
+    const charge=pulse(reload,.657,.743,.798,.942);
+    const release=shotgun?pulse(reload,.78,.85,.87,.95):pulse(reload,.69,.77,.79,.86);
+    const work=shotgun?Math.sin(reload*PI*8)*raised:pulse(reload,.27,.39,.45,.65);
+    const bolt=pulse(elapsed,0,.023,.029,pistol?.088:.064);
+    const recoilAmount=(pistol?.081:family===3?.096:family===4?.046:.038)*
+      (revolver?1.55:manual?2.1:spec.heavy?2.61:index===10?1.4:1);
+    const long=family===2?clamp((-spec.muzzle-629)/325):0;
+    // Push up at the shoulder first, then recover toward the cheek weld.
+    const x=ox*hip+sway*(.004*sin(time*1.2)+.009*step*bob-.019*swingX-.009*strafe)+run*.039+
+      raised*(pistol?.013:.017)+view*(pistol?-.065:.037)-.012*slide+kick*.005*hip+look*.064-
+      .061*recover*hip-.033*belt*raised;
+    const y=lerp(oy,-spec.sight*.001,aim)+sway*(.0034*idle+.007*dip*bob+.012*swingY)+
+      .012*crouch*hip-.042*run-.022*air*hip+.015*slide*hip+.079*view+.011*admire-
+      .012*look+
+      raised*(pistol?.044:.066)+.013*raised*work+kick*.008*hip-.47*swap+
+      .028*recover*hip-.017*long*hip-.042*raised*topLoad+.045*raised*belt;
+    const z=lerp(oz,-spec.adsZ*.001,aim)+sway*(.003*idle+.006*step*bob)+.025*run+
+      kick*(.041-.022*aim)-.069*view+.014*admire-.015*raised+.065*swap-
+      .049*long*hip-.071*long*view-.054*recover*hip;
+    const pitch=sway*(.046+.018*step*bob-.047*swingY)+
+      kick*recoilAmount*(1-.73*aim)-.126*run-.095*air*hip+.063*view+.074*admire+
+      raised*((pistol?.28:.206)+.05*work)+.05*hitPump*hip-.87*swap+.064*recover*hip;
+    const yaw=sway*((pistol?.127:.096)+.011*step*bob+.058*swingX)+run*.51+
+      slide*.19*hip+raised*(pistol?.28:.246)+view*(1.08-.18*long)+.086*admire+.3*swap-.17*recover*hip;
+    const roll=sway*(-.062-.021*step*bob-.071*strafe+.043*swingX)+.33*slide*hip-.22*run-
+      raised*(topLoad||belt?-.52:pistol?.65:.89)+.066*raised*work+.041*view+.41*admire-.47*swap+.006*kick*hip+
+      .53*recover*hip+1.13*workGrip*raised+(handCharge?.[0]>0&&!belt?1.2*charge:0);
+    const short=(state.nearWall||0)*hip*(1-view)*(1-raised);
+    root.position.set(x,y-short*.026,z+short*.052);
+    root.rotation.set(pitch-short*.145,yaw+short*.25,roll-short*.17,'YXZ');
+    root.updateMatrix();
+    if((shot&&!pump&&!manual&&!revolver)||(pump&&previous<.285&&elapsed>=.285)||
+      (manual&&!shot&&previous*spec.rpm/60<.362&&boltTime>=.362))shells.emit(root,index);
+    if(revolver&&lastLoad<.31&&reload>=.31&&reload<.41){
+      for(let j=0;j<Math.max(1,spec.capacity-Math.max(0,ammo));j++)shells.emit(root,index,j+1);
+    }
+    shells.update(dt);
+    lastLoad=reload;
+    if(manual){
+      // The bolt unlocks about the bore before it can translate rearwards.
+      rig.bolt.rotation.z=lift*1.035;
+      rig.bolt.position.z=draw*spec.throw*.001;
+      const phase=rig.bolt.rotation.z;
+      knob.set(.06*Math.cos(phase)+.031*Math.sin(phase),.06*Math.sin(phase)-.031*Math.cos(phase),
+        spec.hiltZ*.001+rig.bolt.position.z);
+      right.rotation.set(.11*workGrip,-.26*workGrip,(.32+.54*lift)*workGrip);
+      coupler.copy(neutralHand).applyQuaternion(right.quaternion);
+      right.position.copy(knob).sub(coupler).multiplyScalar(workGrip);
+      right.position.x+=.052*Math.sin(workGrip*PI);
+    }else if(revolver){
+      rig.bolt.rotation.x=-.46*pulse(elapsed,0,.053,.086,.207)-.39*raised;
+      pivot(rig.bolt,-.006,.041);
+    }else{
+      const hold=pistol&&empty?1-ramp(.755,.84,reload):0;
+      rig.bolt.position.z=(spec.throw?spec.throw*.001:pistol?.037:.051)*Math.max(bolt,release,hold);
+      if(handCharge?.[0]>0){
+        // The firing hand crosses to the reciprocating handle only on right-side actions.
+        right.rotation.set(.11*charge,-.24*charge,.41*charge);
+        coupler.copy(neutralHand).applyQuaternion(right.quaternion);
+        knob.fromArray(handCharge).multiplyScalar(.001);
+        knob.z+=rig.bolt.position.z;
+        right.position.copy(knob).sub(coupler).multiplyScalar(charge);
+        right.position.x+=.045*Math.sin(charge*PI);
+      }
+    }
+    if(rig.pump&&pump)rig.pump.position.z=.094*Math.max(hitPump,release);
+    if(rig.pump&&belt){
+      rig.pump.rotation.x=-1.22*pulse(reload,.038,.156,.634,.795);
+      pivot(rig.pump,(spec.hingeY??23)*.001,(spec.hingeZ??-196)*.001);
+    }
+    muzzle.set(0,(spec.muzzleY??(pistol?2:0))*.001,spec.muzzle*.001).applyMatrix4(root.matrix);
+
+    const mag=rig.mag;
+    let grab=pulse(reload,0,.165,.69,.945);
+    if(shotgun){
+      const stage=clamp((reload-.105)/.67);
+      const missing=Math.max(1,Math.min(spec.capacity-Math.max(0,ammo),state.stock??spec.capacity));
+      const action=(stage*(ammo<0?4:missing))%1;
+      const reach=Math.sin(action*PI);
+      mag.visible=stage>0&&stage<1;
+      mag.position.set(-.052*reach,-.013-.19*reach,.044*reach);
+      mag.rotation.set(-.34*reach,.25*reach,.13*reach);
+      grab=pulse(reload,.005,.106,.765,.83);
+    }else if(revolver){
+      const open=pulse(reload,.048,.173,.726,.883);
+      const rotating=drumStep-1+ramp(0,.073,elapsed);
+      mag.rotation.z=rotating*TAU/6+open*TAU*ramp(.19,.48,reload);
+      const theta=open*1.69;
+      const dx=.0255*(cos(theta)-1)-.04*sin(theta);
+      const dy=.04*(cos(theta)-1)+.0255*sin(theta);
+      pivot(mag,spec.cylinderY*.001,spec.cylinderZ*.001,dx,dy,.011*pulse(reload,.19,.31,.36,.45));
+      rig.pump.rotation.z=theta;
+      rig.pump.position.set(.0255*(cos(theta)-1)-.051*sin(theta),.051*(cos(theta)-1)+.0255*sin(theta),0);
+      rig.holes.visible=reload>=.31&&reload<.636;
+      const feeding=ramp(.436,.635,reload);
+      rig.loader.visible=reload>.434&&reload<.638;
+      rig.loader.rotation.z=-mag.rotation.z;
+      coupler.set(-.053*(1-feeding),-.165*(1-feeding),.037*(1-feeding)-.023*feeding).applyQuaternion(rig.loader.quaternion);
+      pivot(rig.loader,-.011,0,coupler.x,coupler.y,coupler.z);
+      grab=pulse(reload,.17,.32,.66,.897);
+    }else if(topLoad){
+      const move=pulse(reload,.168,.348,.48,.69);
+      mag.rotation.set(-.19*move,-.34*move,.17*move);
+      mag.position.set(-.19*move,.18*move,.034*move);
+    }else if(helix){
+      const lower=pulse(reload,.139,.315,.508,.66);
+      const pull=pulse(reload,.22,.375,.452,.606);
+      mag.rotation.set(-.16*pull,.18*pull,.27*lower);
+      mag.position.set(-.052*lower,-.169*lower,-.158*pull);
+    }else{
+      const pull=ramp(.18,.385,reload),insert=ramp(.425,.655,reload);
+      const down=pull-insert;
+      const twist=sin(down*PI);
+      const later=reload>.397;
+      mag.position.set((later?-.124:.025)*down-(belt?.188:drum?.088:0)*down,-.31*down-.012*twist,
+        (later?-.036:.066)*down+twist*.025-(spec.mag>100?.14*down:0));
+      mag.rotation.set((later?-.32:.29)*down,.18*down,(later?.26:-.23)*down);
+      mag.visible=true;
+    }
+    magNow.copy(magStart).applyQuaternion(mag.quaternion).add(mag.position);
+    if(revolver){
+      const away=pulse(reload,.339,.432,.436,.635);
+      const seat=pulse(reload,.42,.55,.66,.742);
+      magNow.y+=-.012+.034*seat-.166*away;
+      magNow.x-=.011*(1-seat)+.053*away;
+      magNow.z+=.043+.056*away;
+    }
+    const touch=sin(grab*PI);
+    left.position.copy(support);
+    if(pump)left.position.z+=rig.pump.position.z;
+    left.position.lerp(magNow,grab);
+    left.position.x-=touch*.047;
+    left.position.y+=touch*(topLoad?.053:-.068);
+    left.position.z+=touch*.026;
+    if(!pistol&&!shotgun&&!manual&&(!topLoad||handCharge)&&!(handCharge?.[0]>0)){
+      left.position.x=lerp(left.position.x,handCharge?handCharge[0]*.001-.005:-.044,charge);
+      left.position.y=lerp(left.position.y,handCharge?handCharge[1]*.001-.02:-.024,charge);
+      left.position.z=lerp(left.position.z,(handCharge?handCharge[2]*.001-.014:.011)+rig.bolt.position.z,charge);
+    }
+    left.rotation.set(mag.rotation.x*grab-.09*grab,mag.rotation.y*grab-.11*grab,(revolver?-.17:mag.rotation.z)*grab+.16*grab);
+    dot.material.uniforms.focus.value=.18+.82*ramp(.54,1,aim);
+    root.visible=!(dmr&&aim>.823);
+    scope.visible=dmr&&aim>.733;
+    if(scope.visible){
+      scope.material.uniforms.focus.value=ramp(.733,.835,aim);
+      scope.material.uniforms.jump.value=kick;
+    }
+  }
+  set(0,0);update(0);
+  return {set,update,muzzle,root,dispose(){
+    root.removeFromParent();scope.removeFromParent();shells.dispose();
+    material.dispose();
+    for(const obj of [scope,dot]){obj.geometry.dispose();obj.material.dispose();}
+  }};
+}

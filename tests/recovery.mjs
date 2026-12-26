@@ -1,0 +1,55 @@
+import {chromium} from 'playwright-core';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+import {mkdir} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const b=await chromium.launch({headless:true,channel:'msedge'});
+const dir='tests/stability';await mkdir(dir,{recursive:true});
+const errors=[];
+const p=await b.newPage({viewport:{width:1440,height:810}});
+p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)});
+p.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,180));console.log(errors.at(-1))}});
+const shot=async name=>{await p.waitForTimeout(118);await p.screenshot({path:dir+'/'+name+'.jpg',quality:95})};
+const click=act=>p.locator('[data-act="'+act+'"]').first().click({timeout:18000});
+const run=f=>p.evaluate(f);
+const gameReady=()=>p.waitForFunction(()=>dev.g&&!dev.loading,null,{timeout:72000});
+const url=pathToFileURL(resolve('tests/debug.html')).href;
+try{
+ await p.goto(url,{timeout:80000});
+ await run(()=>{Object.assign(dev.p,{mode:3,map:1,hints:0,showFps:0,quality:3});dev.menu()});
+ await click('play');await gameReady();
+ await p.keyboard.down('w');await p.keyboard.down('Shift');await p.waitForTimeout(320);await p.keyboard.down('c');await p.waitForTimeout(200);
+ assert(await run(()=>dev.g.slide>0));await p.keyboard.up('c');await p.keyboard.up('w');await p.keyboard.up('Shift');
+ await p.waitForTimeout(460);
+ const running=await run(()=>{
+  const g=dev.g;g.hp=72;g.armor=41;g.director.damage(g.director.units[0],999);
+  g.field.blast(g.pos.clone().set(14,1.48,37.2),8,325);
+  g.car=g.fleet.cars[0];g.pos.copy(g.car.pos);g.car.hp=410;g.stats.loot=3;
+  g.grenades=1;return {broken:g.field.boxes.filter(b=>b.dead).length};
+ });
+ assert(running.broken>0);await p.keyboard.down('w');await p.mouse.down();await p.waitForTimeout(330);await p.mouse.up();await p.keyboard.up('w');
+ console.log('guard configured',await run(()=>({native:!!window.chrome?.webview,activated:navigator.userActivation.hasBeenActive,guard:!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))})));
+ let guarded=false;
+ p.once('dialog',async d=>{console.log('dialog',d.type());guarded=d.type()==='beforeunload';await d.dismiss()});
+ await run(()=>{setTimeout(()=>location.reload(),20)});await p.waitForTimeout(950);
+ console.log('guarded?',guarded,'same game?',await run(()=>!!dev.g));
+ assert(guarded&&!p.isClosed()&&await run(()=>!!dev.g));console.log('Navigation cancelled. Tab is intact.');
+ await run(()=>{if(!dev.paused)dev.togglePause()});
+ const prior=await run(()=>JSON.parse(localStorage.getItem('riftline.checkpoint.1')));
+ assert(prior.driver===0&&prior.stats.shots>0&&prior.stats.loot===3);
+ p.once('dialog',d=>d.accept());await p.reload({timeout:60000});
+ await p.waitForSelector('[data-act=continueRun]');await shot('reconnect');await click('continueRun');await gameReady();
+ const after=await run(()=>({hp:dev.g.car?.hp,id:dev.g.car?.kind,stats:dev.g.stats,broken:dev.g.field.boxes.filter(b=>b.dead).length,map:dev.g.map}));
+ console.log('Checkpoint',after);assert.equal(after.id,0);assert.equal(after.stats.loot,3);assert.equal(after.stats.shots,prior.stats.shots);assert.equal(after.map,1);
+ assert.equal(after.broken,running.broken);
+ await run(()=>{const gl=dev.screen.r.getContext();window.extension=gl.getExtension('WEBGL_lose_context');if(!window.extension)throw Error('missing extension');extension.loseContext()});
+ await p.waitForFunction(()=>dev.paused&&document.getElementById('dialog').innerText.includes('显卡连接中断'));
+ await shot('lost');await run(()=>extension.restoreContext());
+ await p.waitForSelector('[data-act=resume]',{timeout:45000});await shot('restored');
+ await click('resume');await p.waitForTimeout(460);
+ const ok=await run(()=>({running:!dev.paused,gl:!dev.screen.r.getContext().isContextLost(),quality:dev.screen.quality,ride:dev.g.car?.kind,map:dev.g.map,kills:dev.g.stats.kills}));
+ console.log('Restore',ok);assert(ok.running&&ok.gl&&ok.quality===1&&ok.map===1&&ok.ride===0);await shot('resumed');
+ await p.keyboard.press('Escape');await click('abort');await click('home');assert.equal(await run(()=>localStorage.getItem('riftline.checkpoint.1')),null);
+ assert.deepEqual(errors,[]);console.log('Exit guard, resume after reload, WebGL loss and restart passed.');
+}catch(e){if(!p.isClosed())await shot('error').catch(()=>{});throw e}
+finally{await b.close()}

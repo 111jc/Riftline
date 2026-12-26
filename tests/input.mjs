@@ -1,0 +1,15 @@
+import {LookFilter} from '../src/input.js';
+import assert from 'node:assert/strict';
+const f=new LookFilter(),i={dx:0,dy:0};
+const fire=(x,y,t)=>f.push(i,x,y,t);
+for(const n of [1,3,800,22])fire(n,0,44);
+assert.equal(i.dx,0);
+for(let k=0;k<80;k++)fire(.35,-.21,200+k);
+assert(Math.abs(i.dx-28)<.0001);assert(Math.abs(i.dy+16.8)<.001);
+fire(5400,-981,285);fire(137,-32,300);fire(.4,0,310);
+assert(Math.abs(i.dx-28.4)<.001);
+fire(NaN,0,330);fire(93,15,340);fire(118,21,345);
+assert(Math.abs(i.dx-239.4)<.001);
+f.reset(500);fire(-200,99,509);fire(110,0,644);fire(-110,0,646);fire(.1,0,655);
+assert(Math.abs(i.dx-239.5)<.001);
+console.log('Micro movements preserved, focus changes and recenter spikes removed, flick confirmed');

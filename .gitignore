@@ -1,0 +1,12 @@
+node_modules/
+tests/*/
+*.zip
+*.html
+*.exe
+*.mp4
+*.part
+*.bak
+tests/*.jpg
+tests/*.png
+tests/*.wav
+.env*

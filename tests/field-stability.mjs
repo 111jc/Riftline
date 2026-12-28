@@ -112,11 +112,11 @@ function destructionBurst(field){
       idx.clearUpdateRanges();indices.push([idx,idx.array.slice()]);
     }
   });
-  const initial=field.revision;
+  const initial=field.boxes.filter(b=>b.dead).length;
   for(let x=-69;x<70;x+=6)for(let z=-69;z<70;z+=6){
     field.blast(new T.Vector3(x,3,z),8.7,800);lengths.explosions++;
   }
-  assert(field.revision>initial+350,'not enough breakable targets');
+  assert(field.boxes.filter(b=>b.dead).length>initial+350,'not enough breakable targets');
   let updated=0,ranges=0,largest=0;
   for(const [idx,before] of indices){
     const covered=new Uint8Array(idx.count);
@@ -187,8 +187,9 @@ async function mission(iteration,id){
       if(k%32===0){assertMotion(fleet);checkBatches(field)}
     }
   }
-  const burst=destructionBurst(field);lengths.broken+=field.revision;
+  const burst=destructionBurst(field);
   const allDead=field.boxes.filter(o=>o.dead);
+  lengths.broken+=allDead.length;
   for(const q of [0,5,1]){
     setFleetQuality(q);await field.setQuality(q);
     tracked.record(scene);lengths.switches++;
@@ -200,7 +201,7 @@ async function mission(iteration,id){
   tracked.capture(fleet.cars[0].targets[0].material,'wreck material');
   fleet.dispose();field.dispose();fleet.dispose();field.dispose();
   scene.clear();tracked.verify();
-  return {map:field.name,broken:field.revision,...burst};
+  return {map:field.name,broken:allDead.length,...burst};
 }
 
 for(let i=0;i<factor;i++){

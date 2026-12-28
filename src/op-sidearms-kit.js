@@ -216,6 +216,7 @@ function housingOpen(g,id,spec,m) {
   }
 }
 export function sight(g,id,spec,m){
+  if(spec.skipOptic)return;
   const {sight:y,lens:z,radius:r,railY:base,scope}=spec;
   const tube=scope==='tube',pistol=id<11||id>=40;
   const halfW=pistol?r+4.02:r+5.83;

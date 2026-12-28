@@ -15,7 +15,7 @@ for(const id of ids){
   const {bound:R}=f,S=R*2+1;
   assert(f.teams?.length===2&&f.teams.every(t=>t.length>=6));
   assert(f.enemies.length>=16);
-  assert(['snow','sand','quarry','port'].includes(f.theme));
+  assert(['snow','sand','quarry','port','jungle','city'].includes(f.theme));
   const issues=[],warn=[];
   const blocks=f.boxes.filter(b=>b.y0<1.86&&b.y1>.325);
   const index=(x,z)=>(Math.round(z)+R)*S+Math.round(x)+R;
@@ -122,16 +122,25 @@ for(const id of ids){
     const x=(first.x0+first.x1)*.5,y=(first.y0+first.y1)*.5,z=first.z1+.13;
     const p=new Vector3(x,y,z),d=new Vector3(0,0,-1);
     const hit=f.ray(p,d,1);
-    if(hit?.box?.maxHp){for(let n=0;n<12&&!hit.box.dead;n++)f.damage(hit,83,d);assert(hit.box.dead)}
+    if(hit?.box?.maxHp){
+      for(let n=0;n<20&&!hit.box.dead;n++){
+        const next=f.ray(p,d,1);
+        if(!next||next.box!==hit.box)break;
+        f.damage(next,83,d,{heavy:true});
+      }
+      assert(hit.box.dead||hit.box.cuts?.some(c=>c.open),'heavy fire failed to breach or collapse cover');
+    }
     for(let x=-R+5;x<R;x+=13)for(let z=-R+4;z<R;z+=13)f.blast(new Vector3(x,2,z),6,235);
     for(let n=0;n<140;n++)f.update(.016,n*.016);
     const dead=f.boxes.filter(b=>b.dead);
-    assert(dead.length>45&&contact>0,'destruction');
+    // Durable steel can open up while most of the surrounding support stands.
+    const open=f.boxes.filter(b=>!b.dead&&b.cuts?.some(c=>c.open));
+    assert(dead.length+open.length>45&&dead.length>0&&contact>0,'no breach or collapse in '+f.name);
     for(const q of [1,5]){
       await f.setQuality(q);
       assert(dead.every(b=>b.dead&&!b.spans),'quality reset resurrected destroyed wall');
     }
-    row.destroyed=dead.length;
+    row.destroyed=dead.length;row.pierced=open.length;
   }
   if(issues.length) {
     console.log(id,f.name,'issues:',JSON.stringify(issues));

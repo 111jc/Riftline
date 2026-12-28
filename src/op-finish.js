@@ -29,15 +29,16 @@ const texts=[
 ];
 // Retain the original optic and ammunition serial slots when the armoury grows.
 for(const item of extras)if(item.id>=30&&item.id<=41)texts[item.id===31?64:item.id+86]=item.name;
+for(const item of extras)if(item.id>=42)texts[item.id+86]=item.name;
 
 let atlas,brandMap;
 function makeBrandMap(){
-  const w=1024,h=1024,alpha=new Uint8Array(w*h);
+  const w=1024,h=3072,alpha=new Uint8Array(w*h);
   if(typeof document!=='undefined'){
     const c=document.createElement('canvas');c.width=w;c.height=h;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
-    texts.slice(64,128).forEach((text,i)=>{
+    texts.slice(64,256).forEach((text,i)=>{
       ctx.save();ctx.translate((i%4)*256+128,Math.floor(i/4)*64+32);
       ctx.font=i<30||(i>=52&&i!==53)?'italic 900 53px Arial':'bold 49px "Consolas", monospace';
       ctx.scale(230/Math.max(1,ctx.measureText(text).width),1);
@@ -159,7 +160,7 @@ varying vec3 gearWeight;
 const fragment=`
   vec4 cut=texture2D(gearAtlas,vGearUV);
   float mask=vGear.z;
-  if(abs(mask-10.)<.4){cut.a=texture2D(gearBrand,vGearUV).r;mask=3.;}
+  if(abs(mask-10.)<.4){cut.a=texture2D(gearBrand,vec2(vGearUV.x,vGearUV.y/3.)).r;mask=3.;}
   if(abs(mask-11.)<.4)mask=8.;
   if(mask>11.5)mask=abs(mask-14.)<.4||(mask>18.5&&mask<20.5)?5.:7.;
   float grain=texture2D(gearAtlas,vGearUV*.315).r-.5;
@@ -242,6 +243,46 @@ const fragment=`
       albedo*=1.+score*.61+(cut.g-.5)*.18;
     }
   }
+  if(abs(vGear.z-16.)<.18){
+    // Tailoring in anatomical rest coordinates so lettering and piping do
+    // not slide when the hand rolls off a magazine into a new grasp.
+    vec2 mill=vGearUV*250.;
+    float x=mill.x,z=mill.y;
+    float dorsal=smoothstep(.32,.72,vGear.w);
+    float joinX=x+.095*(z-38.);
+    float wristband=(1.-smoothstep(8.,9.,abs(z-29.-.074*x)));
+    float C=1.-smoothstep(28.,32.,abs(joinX));
+    vec2 face=vec2(joinX,z-57.);
+    float panelSdf=max(abs(face.x)*.72+abs(face.y)*.69-26.,max(abs(face.x)-29.,abs(face.y)-16.));
+    float patchMask=1.-smoothstep(.6,1.1,panelSdf);
+    float needle=1.-smoothstep(.24,.6,abs(panelSdf+1.72));
+    float thread=step(.26,fract((face.x+face.y*1.15)*.258));
+    float slit=abs(x-.51*(z-57.)+2.);
+    float logo=(1.-smoothstep(6.,6.55,abs(z-57.)))*(1.-smoothstep(11.,11.5,slit))*step(.41,fract((x-.51*(z-57.)+5.)/7.7));
+    vec3 canvas=mix(vec3(.104,.078,.049),suitWebbing,.36);
+    vec3 leather=vec3(.029,.027,.023);
+    vec3 palm=vec3(.038,.033,.024);
+    vec2 vent=fract(mill/3.24)-.5;
+    float holes=(1.-smoothstep(.08,.17,length(vent)))*(1.-smoothstep(.12,.46,length(fwidth(mill/3.24))));
+    vec3 backing=mix(canvas,leather,.91*patchMask);
+    backing+=vec3(.082,.067,.043)*needle*thread;
+    backing=mix(backing,vec3(.26,.23,.172),logo);
+    float saddle=smoothstep(20.,26.,abs(joinX))*smoothstep(14.,52.,z)*(1.-smoothstep(72.,93.,z));
+    backing=mix(backing,leather,saddle*.87);
+    float rubberRib=smoothstep(106.,111.,z)*(1.-smoothstep(139.,146.,z));
+    float bands=step(.55,fract((z+.12*x)*.23));
+    backing=mix(backing,vec3(.025,.024,.019),rubberRib*(.34+.43*bands));
+    vec3 faceMat=mix(palm*(1.-.62*holes),backing,dorsal);
+    vec3 cuff=mix(vec3(.015,.018,.017),canvas,step(.23,fract(x*.211))*.63);
+    faceMat=mix(faceMat,cuff,wristband*C);
+    faceMat*=mix(.41,1.,smoothstep(-6.,12.,z));
+    faceMat*=mix(1.,.51,smoothstep(151.,159.,z-.27*abs(x)));
+    vec2 twill=(mill*vec2(1.6,.85));
+    float fine=1.-smoothstep(.21,.96,length(fwidth(twill)));
+    float knit=cos((twill.x+twill.y)*6.283)*cos((twill.y-twill.x)*6.283);
+    albedo=faceMat*(.99+.18*fine*knit+.41*grain+.17*(cut.g-.5)+.26*score);
+    rgh=.78+.16*grain-.095*patchMask;
+  }
   if(abs(mask-4.)<.4)totalEmissiveRadiance+=albedo*2.1;
   if(mask>7.5)totalEmissiveRadiance+=albedo*.12;
   totalEmissiveRadiance+=gearHit*vec3(.42,.085,.036);
@@ -300,7 +341,7 @@ export function finish(skin=0,actor=false){
         diffuseColor.a=1.;
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey=()=> 'rift-gear-2-'+mat.defines.OP_SURFACE;
+  mat.customProgramCacheKey=()=> 'rift-gear-3-'+mat.defines.OP_SURFACE;
   setFinish(mat,skin);
   return mat;
 }

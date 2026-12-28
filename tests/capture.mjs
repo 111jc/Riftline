@@ -65,7 +65,7 @@ try{
       g.pitch=.136-.14*smooth(6.1,7.1,t)-.068*smooth(9.45,11.6,t);
       g.yaw=-.036+.052*smooth(8.3,10.6,t);
       hold('KeyS',t>7.68&&t<8.53);
-      trigger('sonar',t,6.1,()=>tap('KeyX'));
+      trigger('sonar',t,6.1,()=>tap('KeyN'));
       trigger('charge',t,7.16,()=>tap('Digit5'));
       trigger('boom',t,9.06,()=>tap('Digit5'));
      }

@@ -225,7 +225,7 @@ export function fittings(ctx) {
     });
   }
   for(const {x,y,z,w,h,d,b} of ctx.detailInfo.crates){
-    if(rng()<.42)continue;
+    if(rng()<.42||b.scan)continue;
     own(b,()=>{
       for(const s of [-1,1]){
         for(const a of [-1,1]){

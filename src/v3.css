@@ -1,0 +1,230 @@
+/* Match set-up */
+.versionTwo .mission{width:34rem;top:51.5%}
+.versionTwo .gameTitle{width:77%;margin:.3rem 0 .65rem}
+.versionTwo .modeLine{margin-bottom:.84rem}
+.versionTwo .setupTile{height:9.22rem;border-color:#ecf5f633;box-shadow:0 .6rem 1.6rem #080e1026}
+.versionTwo .setupTile:after{background:linear-gradient(180deg,#071420a3,transparent 45%,#050f16e8)}
+.versionTwo .setupTile i{font-size:1.04rem;font-weight:800;letter-spacing:.04em;padding:0 0 0 .53rem;line-height:1.15;text-shadow:0 1px 7px #091114;background:none;top:.92rem;border-width:.22rem}
+.versionTwo .setupTile:hover{border-color:var(--orange)}
+.versionTwo .setupTile b{font-size:1.52rem}
+.versionTwo .matchOpts{height:3.8rem}
+.versionTwo .matchOpts button{height:100%;font-size:.95rem}
+.versionTwo .matchRule{color:#ffc698;font-weight:700}
+.versionTwo .fieldKit{backdrop-filter:none;background:linear-gradient(95deg,#15212782,#08101738);text-shadow:0 2px 4px #020911}
+.versionTwo .fieldKit .kitLink{border-left:0;padding:.68rem 1rem}
+.versionTwo .fieldKit .kitLink small{color:#e4ecef}
+.versionTwo .fieldKit .kitLink:hover{background:linear-gradient(90deg,#ff832244,transparent)}
+.versionTwo .brief{margin:.59rem 0}
+.versionTwo .deploy{height:3.45rem}
+.zonePanel{width:77rem}
+.zoneBoard{grid-template-columns:repeat(4,minmax(0,1fr))}
+.zoneBoard button{height:12.6rem}
+.zone6{background-image:var(--zone6,linear-gradient(140deg,#527660,#1f493b))}
+.zone7{background-image:var(--zone7,linear-gradient(140deg,#9bcfe3,#737b82))}
+#dialog{background:#040c126b;backdrop-filter:blur(9px)}
+#dialog .modal{max-height:94vh;overflow:auto;scrollbar-color:#a6b6bc66 transparent;scrollbar-width:thin;border:1px solid #b8ced626;background:linear-gradient(124deg,#19272ce3,#0b141be6);box-shadow:0 2rem 7rem #0006}
+#dialog .modalhead .sys{margin:0}
+#dialog .roomPanel{width:74rem;padding:1.45rem 1.94rem}
+.roomPanel .modalhead{padding-bottom:.72rem;margin-bottom:1rem}
+.roomLead,.roomCols,.modMetrics{display:grid;gap:.84rem;grid-template-columns:repeat(3,1fr)}
+.roomLead button{height:4.08rem;justify-content:flex-start;text-align:left;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:.1rem 1rem;background:linear-gradient(90deg,#b6dae317,#dceae708);padding:.49rem 1.1rem;border-left:2px solid #ff9647}
+.roomLead button:hover,.choices button:hover,.presets button:hover,.modItems button:not(:disabled):hover{background-color:#cedeec19}
+.roomLead button b{grid-column:1;font-size:1.11rem}
+.roomLead button svg{grid-column:2;grid-row:1/3}
+.roomCols{grid-template-columns:1fr 1fr;gap:2.66rem}
+.roomCols h3{font-size:.94rem;color:#ffb674;margin-bottom:.5rem}
+.roomCols section{min-width:0}
+.roomBottom,.presets,.ruleItem,.benchHead,.benchBottom,.partsLink,.modItems strong{display:flex;align-items:center;justify-content:space-between}
+.ruleItem{min-height:2.85rem;border-bottom:1px solid #ebf5ff14;font-size:.9rem}
+.ruleItem label{font-weight:600;color:#e4eef3}
+.roomPanel .choices,.presets{display:flex;gap:.29rem;background:none}
+.roomPanel .choices button,.presets button{font-size:.83rem;letter-spacing:0;min-width:3.16rem;padding:.4rem .65rem;flex:none;color:#bdc8cf;white-space:nowrap;border-bottom:1px solid transparent;line-height:1.3}
+.roomPanel button.on,.modItems button.on{color:#ffb577;background:#ff89331a;border-color:var(--orange)}
+.presets{justify-content:flex-start;margin:1.1rem 0 1rem}
+.presets small{margin-right:.71rem}
+.roomPanel .ruleHelp{font-size:.8rem;margin-top:.6rem;color:#97acb7}
+.roomBottom{gap:1rem;margin-top:1.18rem;border-top:1px solid var(--rule);padding-top:1rem}
+.roomBottom>span{margin-right:auto}
+.roomBottom small{display:block;margin-top:.18rem}
+.roomBottom button{padding:0 1.53rem;height:3.05rem;white-space:nowrap}
+.roomPanel .ruleItem .seg{width:auto;border:0}
+.roomPanel .ruleItem .seg button{height:auto}
+.families{gap:min(1.6vw,1.5rem)}
+.families button{white-space:nowrap}
+.families+.rack{grid-template-columns:16rem minmax(0,1fr) 22rem;gap:1rem}
+.families+.rack aside{height:100%;padding-right:.4rem;scrollbar-width:thin}
+.gunRows{position:relative;overflow:auto;scrollbar-color:#99aeb84d transparent;scrollbar-width:thin;flex:1;min-height:0;padding-right:.4rem}
+.gunRows button{width:100%}
+.searchWrap{margin:.55rem 0 .9rem}
+.searchWrap input{font:inherit;width:100%;padding:.56rem .76rem;border:1px solid #e7e7f12e;background:#090f126b;color:white;outline:none}
+.searchWrap input::placeholder{color:#acbac0;font-size:.84rem}
+.searchWrap input:focus{border-color:var(--orange)}
+.families+.rack aside button,.families+.rack aside:has(button:nth-of-type(8)) button{height:3.2rem;padding:0 .66rem;margin:0 0 .22rem;border-width:0 0 1px;background-color:#151f2508}
+.families+.rack aside button b{font-size:1.02rem}
+.families+.rack aside button.selected{background:linear-gradient(100deg,#ff843a32,transparent);color:#ffd0a5}
+.families+.rack aside button:hover{background:#ffffff0b}
+.families+.rack .weaponDetails,.modBench{max-height:100%;overflow:auto;padding:.26rem .51rem;scrollbar-width:thin;scrollbar-color:#94befe30 transparent}
+.families+.rack .weaponDetails h1{font-size:2.13rem}
+.families+.rack .weaponDetails p{min-height:0;line-height:1.5;font-size:.86rem}
+.families+.rack .specs>div{height:1.55rem}
+.families+.rack .specs{margin:.58rem 0}
+.families+.rack .kitInfo{min-height:0;font-size:.77rem!important;margin:.43rem 0}
+.families+.rack .colors{margin-bottom:.7rem}
+.partsLink{width:100%;height:2.76rem;margin-bottom:.72rem;padding:0 .88rem;font-weight:700;color:#ffbb88;background:#ff903317;border-bottom:1px solid #ff964678}
+.partsLink svg:last-child{margin-left:auto}
+.benchHead strong{font-size:1.64rem}
+.modMetrics{gap:.6rem;margin:1rem 0 1.33rem}
+.modMetrics b{display:block;font-size:1.14rem}
+.modBench .slotTabs{display:flex;background:transparent;height:auto;border:0;gap:.15rem}
+.modBench .slotTabs button{flex:1;font-size:.82rem;padding:.55rem 0;height:auto;border-bottom:2px solid #acbdc234}
+.modBench .slotTabs button.on{color:#ffb370;background:#ff90491a;border-color:var(--orange)}
+.modItems button{display:block;width:100%;padding:.47rem .7rem;text-align:left;margin:.42rem 0;border-left:2px solid transparent;background:#b8cfdb09}
+.modItems button small{display:block;margin-top:.18rem;font-size:.76rem;letter-spacing:0;line-height:1.47;color:#bfccd1}
+.modItems strong{font-size:.93rem}.modItems strong svg{width:1rem;height:1rem}
+.modItems button:disabled{opacity:.43;cursor:default}
+.meleeStat{margin:1.5rem 0}
+.meleeStat>div{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--rule);padding:.7rem 0}
+.meleeStat>div>*+*{text-align:right}
+.meleeShortcut{margin:.31rem 0}
+.quickBlade{display:flex;gap:.55rem;margin-top:.7rem}
+.quickBlade button{flex:1;min-width:0;font-size:.9rem;white-space:nowrap}
+.rangeGrid{max-height:65vh;overflow-y:auto;scrollbar-width:thin}
+.rangeGrid h3{position:sticky;top:0;background:#142129;z-index:1;margin-bottom:.42rem;padding:.46rem}
+@media(max-aspect-ratio:6/5){
+ .zoneBoard{grid-template-columns:repeat(2,1fr)}
+ .roomCols{grid-template-columns:1fr}.roomBottom,.presets,.ruleItem,.families{flex-wrap:wrap}
+ .families+.rack{grid-template-columns:14rem minmax(0,1fr) 20rem}
+ .roomLead button{padding:.38rem .4rem}.roomLead button b{font-size:.94rem}
+}
+
+.roomPanel .ruleItem .seg.choices{flex:none;margin-left:auto;justify-content:flex-end}
+.roomPanel .choices button{font-size:.89rem}
+.roomPanel .ruleItem label{font-size:.93rem}
+.rangeGrid>div{min-width:0}.rangeGrid button{padding-left:.38rem;padding-right:.38rem}
+.rangeGrid button b,.rangeGrid button small{white-space:nowrap}
+.families+.rack .equip{margin-top:1.1rem}
+.families+.rack .viewer{height:min(22rem,39vh)}
+
+/* The mixer is also available from a paused round. */
+.feedbackEntry{margin-right:auto;color:#ffb576;border-color:#ff963888}
+.modal.soundPanel{width:76rem;padding:1.2rem 2rem}
+.soundPanel .modalhead{margin-bottom:.84rem}
+.mixSummary,.mixRow,.mixHeading,.mixFile,.mixEvents button{display:flex;align-items:center;gap:.48rem}
+.mixSummary{margin:0 0 1.2rem}
+.mixSummary strong{font-size:1.13rem;color:#ffba7b}
+.mixSummary span{margin-left:auto;font-size:.8rem;color:#b4c4cd}
+.mixColumns{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+.mixColumns h3{font-size:1.06rem;margin-bottom:.58rem;letter-spacing:.06em}
+.mixEvents,.mixTypes,.mixVisuals{display:grid;gap:.34rem;grid-template-columns:repeat(3,1fr)}
+.mixEvents button{flex-direction:column;gap:.22rem;padding:.54rem 0}
+.mixEvents small{color:#c5d3db;font-size:.75rem}
+.mixEvents .audition small{color:#fff}
+.mixEvents .audition:after{content:'';position:absolute;left:0;bottom:0;width:100%;height:.17rem;background:#80f1d6}
+.mixHeading,.mixRow{margin:.91rem 0 .45rem}
+.mixHeading small,.mixRow button:first-of-type{margin-left:auto}
+.feedbackPanel button:not(.primary),.feedbackPanel select{color:#e7edf0;background:#ffffff0a;border:1px solid #cee4ec2e;padding:.48rem .72rem;font-size:.9rem}
+.feedbackPanel button:not(.primary):hover{background:#ffffff19}
+.feedbackPanel button:disabled{opacity:.42;cursor:default}
+.feedbackPanel button.on{border-color:#ff984d;background:#ff963419;color:#ffc288}
+.feedbackPanel select{display:block;width:100%;background:#15242b;margin:.65rem 0;cursor:pointer}
+.mixFile button{flex:1}
+.feedbackPanel .mixColumns p{margin:.61rem 0;color:#acc1c9;font-size:.81rem}
+.mixVisuals{grid-template-columns:repeat(5,1fr)}
+.mixVisuals button:not(.primary){font-size:.81rem;padding:.4rem .14rem}
+.mixRow input{margin-left:auto;width:63%;accent-color:#ff9043}
+.mixRow output{width:2.87rem;text-align:right;color:#ffb579}
+#mixTarget{display:block;width:100%;max-height:9.5rem;object-fit:contain;background:radial-gradient(ellipse at center,#48565d,#18272c);margin-bottom:.65rem}
+.feedbackPanel .actions{padding-top:.83rem;margin-top:1rem}
+@media(max-aspect-ratio:1/1){.mixColumns{grid-template-columns:1fr}.mixSummary,.feedbackPanel .actions{flex-wrap:wrap}}
+
+.feedbackPanel .mixRow button:first-child{margin-left:0}
+.feedbackPanel .mixRow button{flex:1;white-space:nowrap;padding:.48rem .17rem;font-size:.85rem}
+.feedbackPanel .mixRow{gap:.52rem}
+.feedbackPanel .mixRow:first-of-type{margin-top:.52rem}
+@media(max-height:760px){.feedbackPanel .mixRow{margin:.59rem 0 .27rem}.feedbackPanel .actions{padding-top:.59rem;margin-top:.67rem}#mixTarget{max-height:8rem}}
+
+/* Keep all nine firearm families plus melee on one keyboard-accessible strip. */
+.families{gap:clamp(.3rem,1.35vw,1.45rem);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#b9d0d744 transparent}
+.families button{flex:none;gap:.42rem;font-size:.96rem}
+.families+.rack aside button b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.families+.rack aside button>div{width:7.04rem;min-width:0}
+.rangePanel{width:min(82rem,94vw);padding:1.25rem 1.75rem}
+.rangePanel .rangeGrid{grid-template-columns:repeat(auto-fill,minmax(8.25rem,1fr));gap:.55rem;max-height:58vh;overflow:auto;scrollbar-gutter:stable;padding-right:.42rem}
+.rangePanel .rangeGrid button{margin:0;height:5.72rem;gap:.07rem;padding:.31rem .64rem;overflow:hidden;border-color:#d8ebff20;background:linear-gradient(143deg,#96b3c30c,transparent 85%)}
+.rangePanel .rangeGrid button:is(.held,:hover){border-color:var(--orange);background:linear-gradient(132deg,#ff86282d,#ff862808)}
+.rangePanel .rangeGrid button b,.rangePanel .rangeGrid button small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rangePanel .rangeGrid .gunMini{width:100%;height:2.13rem;object-fit:contain}
+.rangeFilters{display:flex;align-items:stretch;gap:.84rem;margin:0 0 1.14rem}
+.rangeFilters input{color:#fff;outline:none;border:1px solid var(--rule);padding:.55rem .95rem;background:#01101629;font:inherit;font-size:.9rem;min-width:0;width:15rem}
+.rangeFilters input:focus{border-color:var(--orange)}
+.rangeFilters .seg{min-width:0;overflow-x:auto;scrollbar-width:thin}
+.rangeFilters .seg button{font-size:.86rem}
+.rangeGrid .emptySearch{grid-column:1/-1;margin:2.5rem 0;text-align:center;color:#c1d1d4}
+.aptitude{--skill:#67e5e1;border-left:.15rem solid var(--skill);padding:.17rem .68rem .35rem;margin:0 0 .98rem;background:linear-gradient(90deg,#e0f3fe0c,transparent)}
+.aptitude>div{display:flex;align-items:center;gap:.53rem;color:var(--skill);font-size:.98rem}
+.aptitude kbd{color:inherit;border-color:currentColor}
+.aptitude small{margin-left:auto;color:#b5c7ce;font-size:.77rem}
+.aptitude p{font-size:.81rem;margin:.28rem 0 0;line-height:1.5;color:#e2eaef}
+.wardrobe .outfit{max-height:100%;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ccdeeb55 transparent;padding-right:.37rem}
+.wardrobe .outfit h1{font-size:2.65rem;line-height:1.19}
+.wardrobe .wardItems{margin:.96rem 0;gap:.42rem}
+.wardrobe .outfit .wide{margin-top:.88rem}
+.waveChoices{display:grid;grid-template-columns:repeat(3,1fr);gap:.88rem}
+.waveChoices button{padding:1.42rem .59rem;display:flex;flex-direction:column;gap:1.15rem}
+.waveChoices b{font-size:1.22rem;color:#ffb37c}
+.waveChoices small{font-size:.83rem}
+.upgradePanel{width:min(50rem,94vw)}
+@media(max-aspect-ratio:4/3){
+ .families{gap:.39rem}.families button{font-size:.89rem}
+ .rangeFilters{flex-wrap:wrap}.rangeFilters input{width:100%}
+ .rangeFilters .seg{flex:0 0 100%}
+ .rangePanel .rangeGrid{max-height:53vh}
+}
+.families+.rack .weaponDetails .gunReferences{display:block;margin:-.28rem 0 .5rem;font:600 .76rem/1.36 Bahnschrift,"Microsoft YaHei UI",sans-serif;color:#a7c2ca;letter-spacing:.03em}
+
+/* Keyboard and pointer controls. Keep capture, feedback and Done visible
+   while the bindings themselves scroll on smaller viewports. */
+#dialog .keyPanel{display:flex;flex-direction:column;width:80rem;max-width:95vw;padding:1.15rem 1.55rem 1.28rem;overflow:hidden;animation:none}
+.keyPanel .modalhead{margin-bottom:.68rem;padding-bottom:.58rem}
+.keyPanel .modalhead .sys{font-size:1.74rem;font-weight:400;line-height:1}
+.keyInfo,.pointerChoices,.keyPanel .actions,.guide .actions,.prefs .actions,.arenaCard .actions{display:flex;align-items:center;flex-wrap:wrap}
+.keyInfo{gap:.2rem 1rem;padding:.54rem .8rem;background:#86ccdc11;border-left:.18rem solid #70d1bc;color:#d7e2e6;font-size:.86rem}
+.keyInfo strong{color:#95e2cf;letter-spacing:.04em}
+.keyInfo.waiting{border-left-color:var(--orange);background:#fb8d3013}
+.keyInfo.waiting strong,.keyPanel h3{color:#ffae74}
+.bindingTable{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.1rem;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#bfd3de63 transparent;padding:.85rem .2rem .38rem}
+.arenaKeys .bindingTable{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bindingTable h3{font-size:.94rem;letter-spacing:.07em;font-weight:650;padding-bottom:.47rem;border-bottom:1px solid #e6eaf334}
+.keyRow{display:grid;grid-template-columns:minmax(0,1fr) 1.6rem;border-bottom:1px solid #d0e9f115}
+.keyRow button{min-height:2.17rem;justify-content:space-between;text-align:left;gap:.28rem;font-size:.85rem;line-height:1.3;letter-spacing:.01em;padding:.21rem .28rem}
+.keyRow button:focus-visible,.pointerChoices button:focus-visible{outline-offset:-.11rem}
+.keyRow kbd{font-size:.79rem;letter-spacing:0;white-space:nowrap;padding:.2rem .36rem;flex:none;min-width:2.25rem}
+.keyRow.changed kbd{background:#6fcbba11;border-color:#7ddbbd66;color:#aaf3dd}
+.keyRow button:hover kbd,.keyRow.assigning kbd{color:#191c1e;border-color:var(--orange);background:#ffa568}
+.keyRow.assigning button[data-act=bind]{background:#e48f4921;color:#ffceb1}
+.keyRow .keyUndo{justify-content:center;font-size:1.12rem;color:#b8cacf}
+.keyUndo:disabled{visibility:hidden}
+.keyUndo:hover{color:#ffb57d}
+.pointerChoices{gap:.42rem;margin-top:.53rem}
+.pointerChoices button{padding:.35rem .6rem;min-height:1.95rem;font-size:.81rem;letter-spacing:.01em}
+.keyTip{margin-top:.38rem;color:#e4edf0;border-top:1px solid var(--rule);padding-top:.62rem;font-size:.89rem}
+.keyTip small{display:block;letter-spacing:.02em;margin-top:.24rem}
+.keyPanel .actions{margin-top:.83rem;gap:.68rem}
+.keyPanel .actions button,.prefs .actions button{min-height:2.65rem;padding:.53rem 1.21rem}
+.keyPanel .keySafe{margin-right:auto}
+.arenaJoin{display:grid;grid-template-columns:auto 1fr;gap:.88rem}
+.manual section>div{height:auto;min-height:2.65rem;gap:.32rem;padding:.23rem 0}
+.manual section>div span{text-align:right}
+.manual section>div kbd{max-width:55%;overflow-wrap:anywhere}
+@media(max-aspect-ratio:7/5),(max-width:855px){
+ .bindingTable,.arenaKeys .bindingTable{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .manual{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:540px){
+ #dialog .keyPanel{padding:1rem}.keyPanel .actions{gap:.48rem}
+ .keyPanel .actions button{padding:.45rem .8rem}
+ .bindingTable,.arenaKeys .bindingTable{grid-template-columns:1fr}
+}
+@media(max-height:440px){
+ #dialog .keyPanel{overflow:auto}.bindingTable{min-height:12rem}
+}

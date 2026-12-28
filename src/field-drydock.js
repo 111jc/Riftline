@@ -5,6 +5,7 @@ import {sides,strip,floorBox,markSites,placard,gabion,walkway,yardCover,helipad,
 import {truss,rail,tank} from './field-machinery.js';
 import {harborCrane} from './field-port.js';
 
+import {yardPart,dressYard,hoistHook} from './field-yard-details.js';
 const marine=0x157084,bilge=0x892e21,brine=0x1a495b,primer=0xcb582b,ironColor=0x454c4d;
 function wharf(ctx){
   const {g}=ctx;
@@ -138,6 +139,8 @@ function keel(ctx){
   const spine=walkway(ctx,{x:0,z:0,length:24,width:4.8,axis:true,level,legs:[-11.14,-5.73,5.73,11.14],
     steps:[[-1,8.6],[1,8.6]],color:bilge,rails:false,foot:.53});
   const pitch=24/spine.panels.length;
+  yardPart(ctx,'spine',spine);
+  yardPart(ctx,'cat',{path:spine,length:24,width:4.8,level,axis:true});
   for(let i=0;i<spine.panels.length;i++){
     const b=spine.panels[i],z=(i-(spine.panels.length-1)*.5)*pitch;
     const join=i===3||i===4||i===8||i===9;
@@ -157,7 +160,9 @@ function keel(ctx){
           // Partly welded shell courses. Leave the branch walkways open.
           const sidePanel=(x0,y0,x1,y1,c)=>{
             const pt=(x,y,t)=>[a*x,level+y,z+t*(pitch*.5-.013)];
-            g.face('wire',c,pt(x0,y0,-1),pt(x0,y0,1),pt(x1,y1,1),pt(x1,y1,-1));
+            const a0=pt(x0,y0,-1),a1=pt(x0,y0,1),b1=pt(x1,y1,1),b0=pt(x1,y1,-1);
+            g.face('metal',c,a0,a1,b1,b0,null,[.64,.7,.95,1]);
+            g.face('metal',c,b0,b1,a1,a0,null,[.86,.88,.68,.71]);
             g.bar(pt(x1,y1,-1),pt(x1,y1,1),.073,tint(c,.73),'paint');
           };
           if(i<3||i>9||i===6){
@@ -195,6 +200,7 @@ function keel(ctx){
   }
   for(const s of sides){
     const link=walkway(ctx,{x:s*13.1,z:s*4.61,length:21.73,width:3.18,level,legs:[-9.8,0,9.8],color:s>0?marine:primer});
+    yardPart(ctx,'cat',{path:link,length:21.73,width:3.18,level,axis:false});
     for(const a of sides){
       g.own(link.pieceAt(0),()=>{
         g.box(s*13.1,4.146,s*4.61+a*1.69,4.92,1.06,.165,navy);
@@ -224,9 +230,7 @@ function keel(ctx){
       for(const a of sides)g.bar([a*.486,9.21,s*8.47],[a*.257,7.84,s*8.47],.051,navy,'paint');
       g.box(0,7.699,s*8.47,.912,.452,.533,yellow);
       g.card('danger',0,7.7,s*8.746,.891,.412,s>0?'s':'n');
-      g.bar([0,7.48,s*8.47],[0,7.03,s*8.47],.123,ironColor);
-      g.bar([0,7.03,s*8.47],[.31,6.89,s*8.47],.126,ironColor);
-      g.bar([.31,6.89,s*8.47],[.489,7.161,s*8.47],.117,ironColor);
+      hoistHook(g,0,7.48,s*8.47);
       for(const a of sides) {
         const x=3.14*a;
         g.box(x,10.134,9.06*s,1.62,.88,.142,0x803820);
@@ -238,6 +242,7 @@ function keel(ctx){
 function jib(ctx,x,z,dir){
   const {g,physics}=ctx;
   const b=physics.add(x,4.71,z,1.31,9.42,1.31,'metal',164);
+  yardPart(ctx,'crane',{x,z,dir,b});
   g.own(b,()=>{
     g.disc(x,.293,z,1.093,.586,0x9e9e95,'concrete',12);
     g.disc(x,4.63,z,.716,8.78,0xedac39,'metal',12,.526);
@@ -261,6 +266,7 @@ export function drydock(ctx) {
   for(const s of sides) {
     const color=s<0?marine:primer;
     const winch=ctx.solid(5.6*s,1.21,.4*s,1.41,2.42,1.78,color,'metal',151);
+    yardPart(ctx,'winch',{x:5.6*s,z:.4*s,b:winch});
     g.own(winch,()=>{
       for(const a of sides) {
         g.card('vent',5.6*s,1.31,.4*s+.902*a,1.12,.94,a>0?'s':'n');
@@ -307,8 +313,10 @@ export function drydock(ctx) {
   }
   helipad(ctx,7.16);
   for(const [x,z] of [[-40,22],[40,-22],[-39,-38],[39,38]])tank(ctx,x,z,2.36,7.68,ivory,'08');
+  dressYard(ctx,1);
 }
 export function dockDetails(ctx,q){
+  dressYard(ctx,q);
   const {g,rng}=ctx;
   if(q===2){
     for(const s of sides)for(let i=0;i<7;i++) {

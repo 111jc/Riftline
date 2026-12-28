@@ -1,4 +1,4 @@
-import {Texture,TextureLoader,RepeatWrapping,SRGBColorSpace} from 'three';
+import {Texture,TextureLoader,RepeatWrapping,SRGBColorSpace,RGFormat,RedFormat} from 'three';
 import scans from './field-textures-hd.js';
 
 // Higher grades only. The encoded data is part of the offline package, but
@@ -7,8 +7,10 @@ const requirements={
   concrete_wall_007:2, road_damaged:2, gravel_road:2,
   rusty_metal_04:3, rocks_ground_05:3, peeling_painted_wall:4
 };
-export function detailResources(base) {
+export function detailResources(base,zone=0) {
   const bank={},cpu={};
+  const road=zone===0||zone===1||zone===4;
+  let closed=false;
   const fallback={concrete_wall_007:'concrete_wall_008',road_damaged:'asphalt_02',gravel_road:'sandy_gravel_02',
     rusty_metal_04:'rusty_metal_sheet',rocks_ground_05:'sandy_gravel_02',peeling_painted_wall:'concrete_wall_008'};
   const loader=new TextureLoader();
@@ -16,23 +18,32 @@ export function detailResources(base) {
   state.load=q=>{
     const promises=[];
     for(const [id,min] of Object.entries(requirements)){
-      if(q<min){
+      // Other terrains have their own ground shader. Road colour is still
+      // used for weathering paint, while relief and ARM are never sampled.
+      const needed=q>=min&&(id!=='gravel_road'||q<3||road||zone===6);
+      if(!needed){
         if(bank[id]) {
-          for(const tex of Object.values(bank[id]))tex.dispose();
-          // Retain the browser image in CPU memory until mission end. A
-          // quick profile switch can re-upload it without any black frames.
-          cpu[id]=bank[id];
+          const textures=bank[id];
+          for(const tex of Object.values(textures))tex.dispose();
+          // Permit rapid preset toggles without an extra decode, then let
+          // the browser reclaim large decoded surfaces on a real downgrade.
+          if(!closed&&typeof window!=='undefined'){
+            const timer=setTimeout(()=>{delete cpu[id]},1450);
+            cpu[id]={timer,textures};
+          }
           delete bank[id];
         }
         continue;
       }
       if(!bank[id]&&cpu[id]){
-        bank[id]=cpu[id];delete cpu[id];
+        clearTimeout(cpu[id].timer);
+        bank[id]=cpu[id].textures;delete cpu[id];
         for(const t of Object.values(bank[id]))if(t.image)t.needsUpdate=true;
       }
       if(!bank[id]) {
         const images=bank[id]={};
         for(const [name,url] of Object.entries(scans[id])){
+          if(!road&&id==='road_damaged'&&name!=='diff')continue;
           let done;
           const wait=new Promise(resolve=>done=resolve);
           const temporary=base[fallback[id]]?.[name]?.image;
@@ -40,7 +51,7 @@ export function detailResources(base) {
             // A live profile change can render the local cube probe while
             // the HD WebP is decoding. A 1K placeholder and a 2K final scan
             // must never share immutable WebGL texture storage.
-            if(temporary&&(temporary.width!==loaded.image.width||temporary.height!==loaded.image.height)){
+            if(bank[id]===images&&temporary&&(temporary.width!==loaded.image.width||temporary.height!==loaded.image.height)){
               loaded.dispose();loaded.needsUpdate=true;
             }
             done();
@@ -51,6 +62,7 @@ export function detailResources(base) {
           // asynchronous WebP decode. TextureLoader swaps in the final image.
           if(temporary&&!t.image){t.image=temporary;t.needsUpdate=true;}
           t.userData.decode=wait;t.colorSpace=name==='diff'?SRGBColorSpace:'';
+          if(name==='arm')t.format=id==='rusty_metal_04'?RedFormat:RGFormat;
           t.wrapS=t.wrapT=RepeatWrapping;t.name=id+' '+name;images[name]=t;
         }
       }
@@ -65,8 +77,10 @@ export function detailResources(base) {
     return state.ready;
   };
   state.close=()=>{
+    if(closed)return;
+    closed=true;
     state.load(1);
-    for(const key of Object.keys(cpu))delete cpu[key];
+    for(const key of Object.keys(cpu)){clearTimeout(cpu[key].timer);delete cpu[key]}
   };
   return state;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createArms,createEnemy,createGun,createLegs,setOperatorQuality} from '../src/operators.js';
 import {weapons} from '../src/op-weapons.js';
+import {checkRotary} from './op-bore-check.mjs';
 
 const scene=new T.Scene(),arms=createArms(scene),legs=createLegs(scene);
 const camera=new T.PerspectiveCamera(72,16/9,.012,200);
@@ -27,8 +28,11 @@ for(let index=0;index<weapons.length;index++){
         recoil:skin===2&&i%6===0?1:0,inspect:skin===3?f:0,stock:70,ammo:skin===4?0:5};
       arms.update(1/60,state);legs.update(1/60,state);
       assert.ok(arms.muzzle.toArray().every(Number.isFinite));
+      assert.ok(Math.abs(arms.boreDir.length()-1)<1e-6);
+      if(weapons[index].rotary)checkRotary(arms,weapons[index]);
     }
-    assert.ok(Math.abs(arms.muzzle.x)<1e-6);
+    if(weapons[index].rotary)checkRotary(arms,weapons[index],{ads:true});
+    else assert.ok(Math.abs(arms.muzzle.x)<1e-6,model.name+' ADS centre');
     arms.root.updateMatrixWorld(true);
     arms.root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite),model.name+' transform'));
   }

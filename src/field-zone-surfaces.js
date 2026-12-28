@@ -1,6 +1,6 @@
 import {
   MeshStandardMaterial,MeshBasicMaterial,CanvasTexture,TextureLoader,Texture,
-  RepeatWrapping,SRGBColorSpace,DoubleSide,Vector2,Color,Mesh,PlaneGeometry,AdditiveBlending
+  RepeatWrapping,SRGBColorSpace,DoubleSide,Vector2,Color,Mesh,PlaneGeometry,AdditiveBlending,RGFormat
 } from 'three';
 import encoded from './field-zone-textures.js';
 import {randomSequence,TAU} from './field-mesh.js';
@@ -10,7 +10,11 @@ const sources={
   2:['snow_01','snow_05','metal_plate_03','hangar_concrete_floor'],
   3:['sandstone_blocks_05','cobblestone_pavement','sand_01'],
   4:['metal_plate_03'],
-  5:['metal_plate_03','hangar_concrete_floor']
+  5:['metal_plate_03','hangar_concrete_floor'],
+  // The creek reuses the common gravel and cliff scans plus the optional
+  // high-resolution aggregate set, avoiding two additional urban uploads.
+  6:[],
+  7:['hangar_concrete_floor','cobblestone_pavement','metal_plate_03']
 };
 function makeScans(zone,s){
   const pending=[s.ready],bank={},loader=new TextureLoader();
@@ -22,6 +26,7 @@ function makeScans(zone,s){
       if(typeof document!=='undefined')pending.push(new Promise(resolve=>done=resolve));
       t.name='Location / '+name+' '+key;
       t.colorSpace=key==='diff'?SRGBColorSpace:'';
+      if(key==='arm')t.format=RGFormat;
       t.wrapS=t.wrapT=RepeatWrapping;t.anisotropy=key==='diff'?4:2;
       s.zoneTextures.add(t);set[key]=t;
     }
@@ -63,13 +68,15 @@ function printed(zone,s){
     ['霜 脊 前 哨','F R O S T   /   3 1','NORTH   •   AIR   COMMAND','#156076','#fa6a26'],
     ['琥 珀 城','A M B E R   F O R T','ARCHIVE   •   OLD   QUARTER','#144844','#dbaa59'],
     ['零 号 船 坞','D R Y D O C K   0 0','NAVAL   REPAIR   YARD','#074f67','#fe8644'],
-    ['熔 铸 工 坊','H O T   F O R G E','FOUNDRY   /   ROLLING  MILL','#653525','#ffb549']
+    ['熔 铸 工 坊','H O T   F O R G E','FOUNDRY   /   ROLLING  MILL','#653525','#ffb549'],
+    ['翡 翠 雨 林','C A N O P Y','TROPICAL   •   FIELD STATION','#164a3c','#eeac3b'],
+    ['日 曜 中 环','M E R I D I A N','MERIDIAN   •   TRANSIT','#00415c','#ffba46']
   ][zone];
   const nameplates=[
     ['compound',brand[0],brand[1]],
-    ['serviceWay',zone===2?'机库通道':zone===3?'旧市集':zone===4?'船台通道':'轧钢车间',zone===2?'HANGAR   /   02':zone===3?'MARKET   WALK':zone===4?'SLIPWAY   /   B':'ROLLING   /   08'],
-    ['station',zone===2?'北坡中继站':zone===3?'琥珀驿站':zone===4?'起重控制室':'熔炉调度台',brand[2]],
-    ['restrictedZone',zone===2?'风雪封路':zone===3?'钟楼广场':zone===4?'当心坠落':'高温熔池',zone===2?'AVALANCHE   ZONE':zone===3?'THE   BELL   COURT':zone===4?'DANGER   /   FALL':'DANGER   /   1480 °C']
+    ['serviceWay',zone===2?'机库通道':zone===3?'旧市集':zone===4?'船台通道':zone===6?'林间栈道':zone===7?'中央大道':'轧钢车间',zone===2?'HANGAR   /   02':zone===3?'MARKET   WALK':zone===4?'SLIPWAY   /   B':zone===6?'TRAIL  B':zone===7?'CENTRAL   AVE':'ROLLING   /   08'],
+    ['station',zone===2?'北坡中继站':zone===3?'琥珀驿站':zone===4?'起重控制室':zone===6?'林区观测站':zone===7?'中环站':'熔炉调度台',brand[2]],
+    ['restrictedZone',zone===2?'风雪封路':zone===3?'钟楼广场':zone===4?'当心坠落':zone===6?'急流险滩':zone===7?'施工绕行':'高温熔池',zone===2?'AVALANCHE   ZONE':zone===3?'THE   BELL   COURT':zone===4?'DANGER   /   FALL':zone===6?'RIVER   CROSSING':zone===7?'ROAD   CLOSED':'DANGER   /   1480 °C']
   ];
   for(let n=0;n<4;n++){
     const [key,title,sub]=nameplates[n];
@@ -77,7 +84,7 @@ function printed(zone,s){
       fill(0,0,512,128,n===3&&zone!==3?rust:brand[3]);
       fill(7,7,498,4,warm);fill(7,117,498,4,warm);
       fill(15,17,72,94,brand[4]);
-      const digit=(['31','17','00','08'])[zone-2];
+      const digit=(['31','17','00','08','64','12'])[zone-2];
       text(n===0?digit:n===2?'↑':n===3?'!':'›',51,67,61,dark,65);
       text(title,292,50,56,warm,377);
       text(sub,291,96,21,warm,384,'Consolas,monospace');
@@ -290,17 +297,19 @@ export function siteMaterials(s,zone){
 }
 export function siteGround(root,s,zone,mask,extent){
   const bank=s.zoneBank;
-  const a=zone===2?bank.snow_01:zone===3?bank.sand_01:bank.hangar_concrete_floor;
-  const b=zone===2?bank.snow_05:zone===3?bank.cobblestone_pavement:bank.metal_plate_03;
-  const under=zone===2?bank.hangar_concrete_floor:s.bank.sandy_gravel_02;
+  const a=zone===6?s.bank.sandy_gravel_02:zone===7?s.bank.asphalt_02:zone===2?bank.snow_01:zone===3?bank.sand_01:bank.hangar_concrete_floor;
+  const b=zone===6?s.bank.cliff_side:zone===7?bank.cobblestone_pavement:zone===2?bank.snow_05:zone===3?bank.cobblestone_pavement:bank.metal_plate_03;
+  const under=zone===6?s.bank.asphalt_02:zone===7||zone===2?bank.hangar_concrete_floor:s.bank.sandy_gravel_02;
   const material=new MeshStandardMaterial({map:a.diff,normalMap:a.nor_gl,roughness:1,metalness:.018});
   material.customProgramCacheKey=()=>'siteRoad/'+zone+'/'+s.detail.q;
   s.detail.changing.push(material);
   material.onBeforeCompile=shader=>{
     const hi=s.detail.q>=3,max=s.detail.q>=5;
+    const bankGravel=zone===6&&s.detail.bank.rocks_ground_05||b;
+    const grit=zone===6&&s.detail.bank.gravel_road||under;
     Object.assign(shader.uniforms,{
-      districtMask:{value:mask},overprint:{value:b.diff},overNormal:{value:b.nor_gl},overARM:{value:b.arm},
-      baseARM:{value:a.arm},underlay:{value:under.diff},underNormal:{value:under.nor_gl}
+      districtMask:{value:mask},overprint:{value:bankGravel.diff},overNormal:{value:bankGravel.nor_gl},overARM:{value:b.arm},
+      baseARM:{value:a.arm},underlay:{value:grit.diff},underNormal:{value:grit.nor_gl}
     });
     shader.fragmentShader='uniform sampler2D districtMask,overprint,overNormal,overARM,baseARM,underlay,underNormal;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
@@ -309,6 +318,10 @@ export function siteGround(root,s,zone,mask,extent){
         vec2 floorUv=loc/${zone===2?'3.51':zone===3?'3.03':'4.82'};
         vec2 altUv=loc/${zone===2?'3.54':zone===3?'3.42':'2.14'};
         vec2 deckUv=loc/4.21;
+        ${zone===6?`
+        altUv=mat2(.8253,-.56465,.56465,.8253)*loc/3.39;
+        deckUv=mat2(.9511,.3090,-.3090,.9511)*loc/2.62;
+        `:''}
         vec3 baseCoat=texture2D(map,floorUv).rgb;
         vec3 topCoat=texture2D(overprint,altUv).rgb;
         vec3 underCoat=texture2D(underlay,deckUv).rgb;
@@ -349,6 +362,49 @@ export function siteGround(root,s,zone,mask,extent){
         diffuseColor.rgb*=mix(sand,paving,threshold)*(.67+area.b*.39+dust.g*.51)*area.g;
         layerNormal=mix(baseN,topN,threshold);
         matte=mix(.93,.83,threshold);
+        `:zone===6?`
+        float river=4.1*sin((loc.x+9.)*.061)-3.16*cos((loc.x-3.)*.145)+2.;
+        float wetEdge=abs(-loc.y-river)-3.62-.68*sin(loc.x*.102);
+        // The two gravel scales and coarse height field are independent;
+        // damp peat creeps over the shoulders of the packed service tracks.
+        vec3 mineral=texture2D(map,deckUv*2.71+vec2(.81,.42)).rgb;
+        float lithic=smoothstep(.049,.279,topCoat.g);
+        float swirl=texture2D(map,altUv*.29+vec2(.12,.36)).g;
+        float scree=texture2D(baseARM,floorUv*2.22).g;
+        float humus=clamp(.44*area.b+.28*area.a+.126*lithic+
+          (swirl-.13)*1.31+(.68-scree)*.46+sin(loc.x*.59+loc.y*.64)*.114,.0,1.);
+        float bankWet=1.-smoothstep(-1.16,3.84,wetEdge+humus*1.86);
+        float moss=smoothstep(.239,.54,humus+baseCoat.g*.56-area.r*.41);
+        vec3 gritTint=underCoat*${s.detail.q>=2?'vec3(1.41,1.31,1.09)':'vec3(2.82,2.42,2.03)'};
+        vec3 wetClay=baseCoat*vec3(1.09,.915,.782);
+        float wear=clamp(.29+.43*lithic-.23*area.r,.12,.64);
+        vec3 loam=mix(wetClay,gritTint,wear);
+        loam*=mix(vec3(1.),mix(vec3(.5,.88,.36),vec3(.27,.68,.29),humus),moss);
+        float shelf=smoothstep(.32,.71,humus+topCoat.r*.59+bankWet*.38);
+        vec3 stoneMix=topCoat*${hi?'vec3(.966,.923,.716)':'vec3(1.36,1.49,1.51)'};
+        vec3 dirt=mix(loam,stoneMix,shelf*mix(.32,.85,bankWet));
+        float slope=abs(loc.x+sin(loc.y*.116)*.71+sin(loc.y*.34)*.187);
+        float rut=(1.-smoothstep(.086,.328,abs(slope-.896)+.13*(lithic-.5)))
+          *area.r*(1.-bankWet)*smoothstep(16.,31.,abs(loc.y));
+        float tread=.5+.5*sin(loc.y*24.1+abs(slope-.896)*21.);
+        dirt*=clamp(.415+area.b*.381+min(.43,mineral.g*1.59)+lithic*.273,.49,1.47);
+        dirt*=1.-rut*(.16+tread*.12);
+        float pool=smoothstep(.608,.754,area.a*.44+area.b*.34+swirl*.61+rut*.16+(1.-moss)*.12);
+        diffuseColor.rgb*=dirt*area.g*(1.-pool*.228);
+        layerNormal=mix(mix(baseN,subN,.59),topN,shelf*.73);
+        layerNormal.xy*=1.24+humus*.39;
+        layerNormal.x+=sin(loc.y*24.1)*rut*.092;
+        matte=clamp(.76+.196*basePBR.g-.079*lithic,.68,.96);
+        wet=clamp(.117+pool*.79+bankWet*.61+edgeGrime*.093+.07*humus,.09,.91);
+        `:zone===7?`
+        float road=1.-smoothstep(5.21,5.38,min(abs(loc.x),abs(loc.y)));
+        float seams=step(.493,max(abs(fract(loc.x/1.84)-.5),abs(fract(loc.y/1.84)-.5)));
+        vec3 walk=topCoat*vec3(2.31,2.48,2.6)*(.97-.29*seams);
+        vec3 tarmac=baseCoat*vec3(1.92,2.08,2.18);
+        vec3 paving=mix(walk,tarmac,road);
+        diffuseColor.rgb*=mix(paving,underCoat*7.15,indoors)*(.86+.29*area.b)*area.g;
+        layerNormal=mix(mix(topN,baseN,road),subN,indoors);
+        matte=.82;wet=.19*smoothstep(.61,.87,area.b);
         `:`
         vec2 measure=abs(fract((loc+vec2(.9,1.57))/vec2(4.32,4.69))-.5);
         float seam=smoothstep(.495,.499,max(measure.x,measure.y));

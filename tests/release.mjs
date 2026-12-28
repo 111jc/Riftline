@@ -25,11 +25,11 @@ try{
  await click('home');await click('help');await wait(270);await shot('guide');await click('close');
  await click('settings');await click('hints',0);await click('showFps',0);await click('close');
  await p.reload();await wait(350);assert((await p.locator('.wallet').innerText()).includes('3,480'));
- await start();assert(await p.evaluate(()=>!!document.pointerLockElement));await shot('quarry');console.log('Insertion, pointer lock OK');
+ await start();assert(await p.evaluate(()=>!document.pointerLockElement));await shot('quarry');console.log('Insertion, pointer remains free');
  await p.mouse.move(15,5);await p.mouse.down();await wait(560);await p.mouse.up();await wait(270);await shot('fire');
  await p.keyboard.press('Escape');await wait(320);await shot('pause');await click('resume');await wait(600);
  await p.keyboard.press('Escape');await click('abort');await click('home');
- await click('mode',3);await click('zones');await click('map',1);await start();await shot('harbor');await p.keyboard.press('Digit6');await wait(920);await shot('drone');
+ await click('mode',3);await click('zones');await click('map',1);await start();await shot('harbor');await p.keyboard.press('KeyT');await wait(920);await shot('drone');
  await p.keyboard.press('Escape');await click('abort');await wait(360);await shot('training');await click('home');
  await p.setViewportSize({width:1280,height:720});await wait(290);await shot('lobby720');
  await p.setViewportSize({width:1920,height:1080});await click('armory');await wait(290);await shot('armoryHD');

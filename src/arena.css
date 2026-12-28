@@ -1,0 +1,10 @@
+.arenaStage{height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#273c48,#080f14 84%);overflow-y:auto}
+.arenaCard{width:min(44rem,94vw);border-top:.19rem solid var(--orange);background:#111f27f2;padding:2.35rem;box-shadow:0 2rem 8rem #0006}
+.arenaCard>span{font:700 .83rem Bahnschrift,"Microsoft YaHei";color:var(--orange);letter-spacing:.13rem}
+.arenaCard h1{font-size:2.65rem;margin:.45rem 0 1.55rem}
+.arenaCard p{font-size:.91rem;color:#d7e1e3;line-height:1.8;margin:.92rem 0}
+.arenaCard #status{color:#87dcc5}
+.arenaSelect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.86rem}
+.arenaSelect label{font-size:.86rem;color:#b8cdd1}
+.arenaSelect select{display:block;background:#192d38;border:1px solid #def1fd47;padding:.63rem;margin:.39rem 0 0;color:white;font:inherit;width:100%}
+.arenaCard #join{width:100%;padding:1rem;letter-spacing:.18rem}

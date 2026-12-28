@@ -4,6 +4,7 @@ import {steel,navy,black,orange,teal,rust,ivory,silver,yellow,facade} from './fi
 import {rail,chimney,truss} from './field-machinery.js';
 import {sides,walkway,newFrame,support,placard,strip,floorBox,helipad,panelWall} from './field-zone-kit.js';
 
+import {yardPart,dressYard,hoistHook} from './field-yard-details.js';
 const oxide=0x9f4023,iron=0x393d3d,hot=0xff702e,flame=0xffcf78,copper=0xba6636,slate=0x334649;
 function glowingMetal(ctx) {
   const clock={value:0};
@@ -88,6 +89,8 @@ function furnace(ctx) {
   }
   // Lower refractory drum, pressure rings and the conical uptake tower.
   const shell=physics.add(0,6.85,0,6.33,13.7,6.33,'metal',844);
+  physics.lathe(shell,0,0,[[0,3.96],[.88,3.96],[.88,3.36],[1.485,3.36],
+    [1.485,3.53],[5.695,3.92],[6.055,4.05],[9.78,4.05],[12.45,1.92],[17.465,1.92]],24);
   ctx.detailInfo.furnace=shell;
   support(frame,shell,supports,2);
   g.own(shell,()=>{
@@ -258,9 +261,7 @@ function steelHall(ctx){
     for(let j of sides)g.bar([x+j*.91,15,16.46*a],[x+j*.38,8.07,16.46*a],.065,iron);
     g.box(x,7.91,16.46*a,1.55,.79,1.09,orange);
     g.card('danger',x,7.91,17.014*a,1.443,.65,a===1?'s':'n');
-    g.bar([x,7.58,16.46*a],[x,6.86,16.46*a],.122,iron);
-    g.bar([x,6.86,16.46*a],[x+.421,6.63,16.46*a],.138,iron);
-    g.bar([x+.421,6.63,16.46*a],[x+.653,7.07,16.46*a],.149,iron);
+    hoistHook(g,x,7.58,16.46*a,1.43);
   }
   // Decorative roofline above the foundry walls.
   for(let i=-4;i<=4;i++){
@@ -275,6 +276,7 @@ function coil(ctx,x,z,axis,h=0,r=1.21) {
   const [ax,az]=axis?[1,0]:[0,1];
   const center=h+r+.103;
   const b=physics.add(x,center,z,axis?2.2:1.86*r,1.91*r,axis?1.86*r:2.2,'metal',159);
+  yardPart(ctx,'coil',{b,x,z,axis,r,center});
   g.own(b,()=>{
     g.pipe([x-ax*1.08,center,z-az*1.08],[x+ax*1.08,center,z+az*1.08],r,0x757679,'metal',22);
     for(const s of sides) {
@@ -289,6 +291,7 @@ function coil(ctx,x,z,axis,h=0,r=1.21) {
 function press(ctx,x,z,side=1) {
   const {g,physics}=ctx;
   const b=physics.add(x,1.07,z,3.51,2.14,2.63,'metal',175);
+  yardPart(ctx,'press',{x,z,b,side});
   g.own(b,()=>{
     g.box(x,.46,z,3.624,.917,2.756,iron);
     g.box(x,1.357,z,3.51,.95,2.63,slate);
@@ -332,6 +335,8 @@ export function forge(ctx){
     const deck=walkway(ctx,{x:s*17,z:0,axis:true,length:20,width:3.62,level:4.38,steps:[[-1,7.72],[1,7.72]],
       legs:[-9,-5.65,2.43,9],color:s>0?oxide:teal,breaks:[[5*s,5,-s]]});
     const bridge=walkway(ctx,{x:21.8*s,z:5*s,length:7.03,width:3.43,level:4.38,color:rust,legs:[0]});
+    yardPart(ctx,'cat',{path:deck,length:20,width:3.62,level:4.38,axis:true});
+    yardPart(ctx,'cat',{path:bridge,length:7.03,width:3.43,level:4.38,axis:false});
     const hut=building({x:30*s,z:0,w:10,d:20,rows:4,doors:{n:[[0,4]],s:[[0,4]],[s>0?'w':'e']:[[0,4]]},num:s>0?'02':'01',sign:'station',stair:null,accent:s>0?oxide:teal});
     g.own(deck.pieceAt(0),()=>{
       g.box(17*s,4.3,-1.146,5.2,1.12,.159,navy);
@@ -358,6 +363,7 @@ export function forge(ctx){
           }
         }
       }});
+    yardPart(ctx,'portal',{wall,z:22.41*s,side:s});
     for(const sign of sides)g.own(wall.get(0,4.37),()=>{
       g.box(0,4.37,s*22.41+.346*sign,4.76,1.199,.321,iron,'paint');
       placard(g,'compound',0,4.37,s*22.41+.515*sign,4.49,1.067,sign>0?'s':'n');
@@ -394,8 +400,10 @@ export function forge(ctx){
     g.card('arrow',s*6.93,.019,s*32.31,1.25,2.94,'u',s>0?0:Math.PI);
   }
   helipad(ctx,6.54);
+  dressYard(ctx,1);
 }
 export function forgeDetails(ctx,q){
+  dressYard(ctx,q);
   const {g,rng}=ctx;
   if(q===2)g.own(ctx.detailInfo.furnace,()=>{
     for(let j=0;j<12;j++){

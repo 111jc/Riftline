@@ -6,7 +6,7 @@ for(const id of [0,1]) {
   const scene=new Scene();
   let count=0;
   const f=createField(scene,id,()=>count++);
-  console.log('\n'+f.name,'solids',f.boxes.length,'geometry',f.root.children.reduce((s,x)=>s+(x.geometry.index?.count||x.geometry.attributes.position.count)/3,0));
+  console.log('\n'+f.name,'solids',f.boxes.length,'geometry',f.root.children.reduce((s,x)=>s+(x.geometry?.index?.count||x.geometry?.attributes?.position?.count||0)/3,0));
   const issues=[];
   const free=(x,z,r=.4,h=2)=>!f.boxes.some(b=>!b.dead&&b.y0<h&&b.y1>.3&&Math.hypot(Math.max(0,x-b.x1,b.x0-x),Math.max(0,z-b.z1,b.z0-z))<r);
   const points=[['spawn',[f.spawn],1],['exit',[f.exit],2],['sites',f.sites,1.25],['enemies',f.enemies,.53],['barrels',f.barrels,.54],['loot',f.loot,.57]];
@@ -44,15 +44,26 @@ for(const id of [0,1]) {
   const p=new Vector3(stairs[0],0,stairs[1]);
   for(let j=0;j<stairs[4]*10;j++)f.move(p,0,.1,.32,1.78,.42);
   if(p.y<4)issues.push(['stairs',p.toArray()]);
-  const wall=id?[14,1.51,43]:[-18,1.51,46];
+  const wall=id?[13.5,1.51,43]:[-18,1.51,46];
   const aim=new Vector3(0,0,-1);
   const hit=f.ray(new Vector3(...wall),aim,10);
   assert(hit?.box?.maxHp>0);
   const initial=hit.dist;
-  for(let i=0;i<6&&!hit.box.dead;i++)f.damage(hit,30,aim);
-  assert(hit.box.dead);
+  // Ordinary rounds must not erase the whole architectural panel. Repeated
+  // strikes at the same spot eventually make a narrow, line-of-sight bore.
+  for(let i=0;i<6;i++)f.damage(f.ray(new Vector3(...wall),aim,10),30,aim);
+  assert(!hit.box.dead);
+  assert.equal(f.ray(new Vector3(...wall),aim,10).box,hit.box);
+  for(let i=0;i<24;i++){
+    const nextHit=f.ray(new Vector3(...wall),aim,10);
+    if(!nextHit||nextHit.box!==hit.box)break;
+    f.damage(nextHit,30,aim);
+  }
+  f.flushDamage();assert(!hit.box.dead&&hit.box.cuts.some(c=>c.open));
   const next=f.ray(new Vector3(...wall),aim,10);
-  assert(!next||next.dist>initial);
+  assert(!next||next.dist>hit.exitDist);
+  const shoulder=new Vector3(...wall);shoulder.x+=.19;
+  assert(f.ray(shoulder,aim,10)?.dist<=initial+.01);
   const destroyed=f.blast(new Vector3(...wall).addScaledVector(aim,initial),6,240);
   assert(destroyed>=5&&count>0);
   const cross=new Vector3(...wall);cross.y=0;

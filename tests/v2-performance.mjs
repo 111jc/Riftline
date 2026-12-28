@@ -22,8 +22,8 @@ try{
      prior=now;
      if(t>=15||g.end){dev.measure=null;dev.frozen=true;inp.reset();resolve();return}
      if(t>=2&&t<6)inp.down.add('KeyW');else inp.down.clear();
-     if(t>5&&!thrown){inp.once.add('KeyT');thrown=true}
-     if(t>9&&!grenade){inp.once.add('KeyG');grenade=true}
+     if(t>5&&!thrown){inp.once.add('Digit6');thrown=true}
+     if(t>9&&!grenade){inp.once.add('Digit4');grenade=true}
      inp.fire=t>7&&t<13;g.yaw=Math.sin(t*.94)*.53;
     }
    });

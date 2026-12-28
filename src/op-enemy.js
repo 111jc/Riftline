@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {HALF, PI, TAU, vec, clamp, smooth, ramp, iron, cloth, uniform, rubber, glass, surface, tone} from './op-geometry.js';
 import {Tailor,createRig,lowerBody,bodyColors,plant} from './op-rig.js';
+import {Gait} from './op-gait.js';
 import {operatorQuality,gearTier,linkTier} from './op-quality.js';
 import {dress} from './op-finish.js';
 
@@ -19,6 +20,8 @@ const arms=[
   {s:1,id:'R',from:[204,1470,23],bend:[321,1197,-45],hand:[136,1378,-236]}
 ];
 const rifle=[122,1470,-269];
+const elbowAxes=arms.map(arm=>vec(world(arm.from,arm.hand)).normalize());
+const swivel=new T.Quaternion();
 const rifleEnd=[-544,-633,-699];
 const isSide=s=>[0,HALF*s,0];
 
@@ -409,7 +412,7 @@ export function createEnemy(scene,variant=0,team=0){
     if(mesh.geometry!==coarse.geometry)mesh.geometry=spec.geometry;
   });
   const id=stagger++,seed=(id*2.387)%TAU,lean=id%2===0?1:-1;
-  let phase=seed;
+  const gait=new Gait(root,b,mesh.scale,seed);
   root.name=(team===1?'Blue | ':'')+['Patrol','Heavy','Marksman'][kind];
   mesh.onBeforeRender=(renderer,scene,camera)=>{
     if(!camera.isPerspectiveCamera||camera.parent?.isCubeCamera)return;
@@ -437,37 +440,54 @@ export function createEnemy(scene,variant=0,team=0){
     rot.slerp(restQ,fall);
     weaponM.compose(pos,rot,scale).premultiply(matrix.invert()).decompose(b.weapon.position,b.weapon.quaternion,scale);
   }
-  function update(dt,{time=0,speed=0,shoot=0,hit=0,stagger=0,death=0,aimPitch=0}={}){
-    phase+=dt*(5.2+speed*6.38);
+  function update(dt,state={}){
+    const {time=0,shoot=0,hit=0,stagger=0,death=0,aimPitch=0}=state;
     const dead=clamp(death),fall=smooth(dead);
     const alive=1-fall;
-    const wave=Math.sin(phase),breath=Math.sin(time*2.45+seed);
-    const walk=speed*alive;
-    const sway=walk*Math.cos(phase);
-    const height=.947+.004*breath-.021*walk*(1+Math.cos(phase*2))-.02*hit;
+    const stepping=gait.sample(dt,state,dead>0);
+    const walk=stepping?gait.weight:0,run=gait.run*walk;
+    const wave=gait.wave,sway=walk*gait.sway,breath=Math.sin(time*2.45+seed);
+    const travel=wave*walk,pivot=travel*gait.fwd;
+    const bob=2*gait.sway*gait.sway-1;
+    const height=.947+.004*breath-(.028+.013*bob)*walk-(.025-.017*bob)*run-.02*hit;
     const buckle=ramp(.04,.38,dead)*(1-ramp(.42,.92,dead));
-    b.hip.position.set(.021*sway+lean*.043*fall,height-(height-.229)*fall-.088*buckle,.13*fall);
-    b.hip.rotation.set(0,.074*wave*walk+lean*.11*fall,lean*(.034*fall+.075*buckle));
-    b.body.rotation.set(-.075+.026*Math.sin(phase*2)*walk+.185*hit-.24*buckle+1.77*fall,.055*walk*wave+lean*.11*hit+hit*stagger*.19,-.017*sway+lean*.1*fall+hit*stagger*.135);
-    b.head.rotation.set(.062+aimPitch*.52*alive+.22*hit-.24*fall,.088*breath*alive+lean*.43*fall,.045*breath*alive-.16*hit);
+    b.hip.position.set(.027*sway+lean*.043*fall,height-(height-.229)*fall-.088*buckle,.13*fall);
+    b.hip.rotation.set(0,.094*pivot+.052*gait.turn*walk+lean*.11*fall,
+      -.034*sway+lean*(.034*fall+.075*buckle));
+    const tilt=.024*walk+.091*run;
+    b.body.rotation.set(-.075-tilt*gait.fwd+.021*bob*walk+.185*hit-.24*buckle+1.77*fall,
+      -.157*pivot-.072*travel*gait.strafe+lean*.11*hit+hit*stagger*.19,
+      .013*sway-tilt*gait.strafe+lean*.1*fall+hit*stagger*.135);
+    b.head.rotation.set(.062+tilt*gait.fwd+aimPitch*.52*alive+.22*hit-.24*fall,
+      .063*breath*alive+.045*pivot+lean*.43*fall,.045*breath*alive-.16*hit+.041*walk*gait.strafe);
     const up=Math.max(-1.08,Math.min(1.14,aimPitch));
-    b.aim.rotation.set(.075+up*alive+.045*shoot-.13*hit+.012*breath-.047*walk-.81*fall,-.048*wave*walk-.07*hit,-.018*sway+lean*.61*fall);
+    const carry=state.aiming===false&&!shoot?walk*(.094+.142*run):0;
+    b.aim.position.set(.036+.016*travel,.444-.012*bob*walk-.078*carry,-.012*sway);
+    b.aim.rotation.set(.075+up*alive+.045*shoot-.13*hit+.012*breath+tilt*gait.fwd-carry-.81*fall,
+      .041*pivot+.058*travel*gait.strafe-.07*hit,-.016*sway+lean*.61*fall);
     b.weapon.position.set(.086,-.006,-.269+.026*shoot-.026*hit);
     b.weapon.rotation.set(.025*shoot,-.075*hit,0);
+    if(stepping)gait.pose();
     if(dead)dropWeapon(dead);
     for(const s of sides){
-      const k=s===-1?'L':'R',swing=s*wave*walk,lift=Math.max(0,s*Math.cos(phase))*walk;
-      const stretch=ramp(.19,.96,dead);
-      const foot=-s*.102*(1-walk)*(1-stretch)+.334*swing+(.80+s*.032)*stretch;
-      plant(b,s,b.hip.position.y,foot,s*(.064+.115*stretch),lift*.14+.019*fall,.85*fall-lift*.19,-s*.28*fall);
-      b['upper'+k].rotation.set(.04*shoot-.47*fall,s*.31*fall,s*.04*hit+s*.46*fall);
+      const k=s===-1?'L':'R';
+      if(!stepping){
+        const stretch=ramp(.19,.96,dead),foot=-s*.102*(1-stretch)+(.80+s*.032)*stretch;
+        plant(b,s,b.hip.position.y,foot,s*(.064+.115*stretch),.019*fall,.85*fall,-s*.28*fall);
+      }
+      const upper=b['upper'+k];
+      upper.rotation.set(.04*shoot-.47*fall,s*.31*fall,s*.04*hit+s*.46*fall);
+      // Articulate each elbow around its shoulder-to-hand axis. A patrol
+      // carries the rifle with both hands even when the shoulders counterturn.
+      if(stepping)upper.quaternion.premultiply(swivel.setFromAxisAngle(elbowAxes[s<0?0:1],
+        s*(.115+.094*run)*travel+.047*sway));
       b['lower'+k].rotation.set(-.064*shoot-.39*fall,s*.12*hit,-s*.09*fall);
     }
     mat.userData.gear.gearHit.value=hit*.68;
   }
   update(0);
-  function getMuzzle(){
-    return b.weapon.localToWorld(new T.Vector3(0,0,rifleEnd[kind]*.001));
+  function getMuzzle(out=new T.Vector3()){
+    return b.weapon.localToWorld(out.set(0,0,rifleEnd[kind]*.001-.013));
   }
-  return {root,update,getMuzzle,dispose:rig.dispose};
+  return {root,update,getMuzzle,resetGait:()=>gait.reset(),dispose:rig.dispose};
 }

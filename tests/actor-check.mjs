@@ -43,7 +43,8 @@ for(let actor=0;actor<actors.length;actor++){
   }
   player.dispose();
 }
-assert.equal(new Set(bodyBoxes).size,actors.length);
+// Cosmetic differences must not produce six different body sizes.
+assert.ok(Math.max(...bodyBoxes)-Math.min(...bodyBoxes)<.055,'heights diverged '+bodyBoxes.join(' '));
 for(let n=0;n<suits.length;n++){
   const appearance={actor:3,suit:n,head:n%heads.length,vest:n%vests.length};
   const player=createOperator(scene,appearance),legs=createLegs(scene,appearance),arms=createArms(scene,appearance);

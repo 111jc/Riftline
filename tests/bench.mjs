@@ -25,7 +25,7 @@ try{
      if(cur!==stage){
       stage=cur;
       if(cur===1)inp.down.add('KeyW');
-      if(cur===2){inp.down.clear();inp.fire=true;inp.once.add('KeyG');}
+      if(cur===2){inp.down.clear();inp.fire=true;inp.once.add('Digit4');}
       if(cur===3){inp.fire=false;g.pos.copy(g.fleet.cars[2].pos);g.car=g.fleet.cars[2];g.pitch=-.54;inp.down.add('Space');inp.down.add('KeyW')}
      }
      if(cur===1)g.yaw=.39*Math.sin(time*2);

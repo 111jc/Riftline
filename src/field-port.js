@@ -19,6 +19,9 @@ function dock(ctx) {
       g.disc(...p(i,.14,-1.82),.42,.28,black,'paint',8);
       g.disc(...p(i,.38,-1.82),.24,.34,yellow,'metal',8);
       g.disc(...p(i,.6,-1.82),.38,.17,yellow,'metal',8);
+      const [bx,,bz]=p(i,0,-1.82);
+      const mooring=ctx.physics.add(bx,.3425,bz,.76,.685,.76,'metal');
+      ctx.physics.lathe(mooring,bx,bz,[[0,.42],[.28,.42],[.28,.24],[.515,.24],[.515,.38],[.685,.38]],8);
       if(i%20===0){
         g.box(...p(i+3.42,.44,-.43),.141,.88,.145,navy,'paint');
         g.box(...p(i+3.42,.94,-.43),.178,.21,.18,0xff9424,'light');
@@ -30,6 +33,8 @@ function dock(ctx) {
 export function harborCrane(ctx,x,z,sign,h,col) {
   const {g,physics}=ctx;
   const piece=physics.add(x,h*.5,z,3.32,h,3.6,'metal',456);
+  physics.sections(piece,[[x,0,z,5.16,5.14],[x,1.26,z,5.16,5.14],
+    [x,1.26,z,4.32,4.34],[x,h-.37,z,2.14,2.16],[x,h-.37,z,4.59,4.81],[x,h+.37,z,4.59,4.81]]);
   g.own(piece,()=>{
     g.box(x,.63,z,5.16,1.26,5.14,0xc0c2ba,'concrete');
     for(const a of [-1,1])for(const b of [-1,1]) {

@@ -1,9 +1,12 @@
+import {FeedbackBank} from './feedback-audio.js';
 import {rand,clamp} from './data.js';
 import score from '../assets/score.mp3';
 import rifle from '../assets/rifle.wav';
 import light from '../assets/light.wav';
 import reload from '../assets/reload.wav';
 import blast from '../assets/blast.wav';
+import impacts from '../assets/impacts.wav';
+const cues={bodyHit:0,plate:1,crack:2,crit:3,down:4,finish:5};
 export class Sound {
  constructor(profile){this.profile=profile;this.samples={};this.music=new Audio(score);this.music.loop=true;this.menu=true;this.ready=false;this.pan=0;this.scale=1;}
  start(){
@@ -15,7 +18,8 @@ export class Sound {
   this.set();this.menuMode(this.menu);
   let noise=this.noise=c.createBuffer(1,c.sampleRate*2,c.sampleRate),buf=noise.getChannelData(0);
   for(let i=0;i<buf.length;i++)buf[i]=Math.random()*2-1;
-  for(const [id,url] of Object.entries({rifle,light,reload,blast}))c.decodeAudioData(Uint8Array.from(atob(url.split(',')[1]),ch=>ch.charCodeAt(0)).buffer).then(b=>{this.samples[id]=b}).catch(()=>{});
+  for(const [id,url] of Object.entries({rifle,light,reload,blast,impacts}))c.decodeAudioData(Uint8Array.from(atob(url.split(',')[1]),ch=>ch.charCodeAt(0)).buffer).then(b=>{this.samples[id]=b}).catch(()=>{});
+  this.feedback=new FeedbackBank(this);
   const loop=(type,freq,vol)=>{
    let s=type==='ambient'?c.createBufferSource():c.createOscillator();
    const g=c.createGain(),b=c.createBiquadFilter();
@@ -64,6 +68,7 @@ export class Sound {
   this.nextAtmosphere=t+.17;
   const c=g.camera.position;
   const interior=g.field.ceiling(c.x,c.z,c.y,.19)-c.y<13;
+  this.insideRoom=interior;
   const wind=this.wind,coast=g.field.theme==='port';
   const elevation=Math.min(1,c.y/22);
   wind.b.frequency.setTargetAtTime((interior?230:coast?680:470)+150*elevation,t,.24);
@@ -112,6 +117,16 @@ export class Sound {
   this.scale=clamp(14/(d+8),.095,1);
   this.pan=clamp(((pos.x-listener.x)*Math.cos(yaw)-(pos.z-listener.z)*Math.sin(yaw))/d,-.91,.91);return d;
  }
+ sampleImpact(kind){
+  const b=this.samples.impacts;
+  if(!b)return;
+  const variant=this.lastCue===undefined?Math.floor(Math.random()*3):(this.lastCue+1+Math.floor(Math.random()*2))%3;
+  this.lastCue=variant;
+  const s=this.ctx.createBufferSource(),g=this.ctx.createGain();
+  s.buffer=b;s.playbackRate.value=rand(.978,1.022);
+  g.gain.value=[.57,.54,.63,.65,.79,.8][kind];s.connect(g).connect(this.mix);
+  s.start(this.ctx.currentTime+.022,(kind*3+variant)*.4,.398);
+ }
  play(id,value=0,pos=null,listener=null,yaw=0){
   if(!this.ctx||!this.profile.sound)return;
   const d=this.point(pos,listener,yaw),v=rand(.94,1.06),t=(...a)=>this.tone(...a),n=(...a)=>this.hiss(...a);
@@ -120,6 +135,17 @@ export class Sound {
     const gun=typeof value==='object'?value:null;
     let far=id==='enemy',i=gun?.base??value,rate=[1,1.32,.77,.66,.86,1.16,.72][i]*v*(gun?.pitch||1);
     if(far)this.scale*=.7;
+    else{
+     const level=this.profile.feedback?.report??100;
+     if(!level)return;
+     this.scale*=level/100;
+     // Optional reflections are deliberately confined to the player gun bus.
+     if(this.profile.feedback?.space&&!gun?.quiet){
+      const time=this.insideRoom?.035:.111;
+      this.sample(i===1||i===5?'light':'rifle',rate*.965,this.insideRoom?.15:.09,time,this.insideRoom?4400:1860);
+      n(this.insideRoom?1810:570,.145,this.insideRoom?.26:.47,time+.035,.61)
+     }
+    }
     if(gun?.quiet){
      this.sample('light',rate,.32,0,1540);t(710,75,.29,.103);n(1840,.17,.114);n(6200,.091,.053,.051);
      t(1200,620,.057,.034,.071,'triangle');break;
@@ -141,6 +167,7 @@ export class Sound {
     if(gun?.revolver){t(295,105,.23,.17,.022);n(2500,.19,.055,.16)}
     break;
    }
+   case 'swing':n(390*v,value?.44:.26,value?.29:.18,.054);n(1670*v,.119,.14,.088);break;
    case 'reload':this.sample('reload',2.6/value,.57);n(780,.3,.1);n(1720,.25,.08,value*.74);break;
    case 'mist':n(840,.26,1.48);n(4740,.29,1.54,.07);t(483,135,.067,.46);break;
    case 'horde':t(158,68,.35,1.2,0,'triangle');n(240,.34,1.6);n(410,.21,1.1,.36);break;
@@ -148,25 +175,7 @@ export class Sound {
    case 'claw':n(1120,.36,.27);n(580,.26,.21,.05);t(840,135,.12,.23);break;
    case 'blast':this.sample('blast',.84*v,1.4);t(137,25,.88,.61);n(97,.92,1.5);n(580,.9,.66);n(2800,.46,.31);n(380,.49,.97,.19);break;
    case 'bodyHit':case 'plate':case 'crack':case 'crit':case 'down':case 'finish':{
-    const down=id==='down'||id==='finish',crit=id==='crit'||id==='finish';
-    const shield=id==='plate'||id==='crack';
-    // Short transients occupy a different frequency band to the shot.
-    const gap=.026;
-    n(520,.51,.115,gap);t(196,65,.32,.125,gap);
-    n(3300,.24,.113,gap+.006,1.5);t(shield?1650:1050,shield?720:530,.186,.094,gap,'triangle');
-    if(shield){
-     t(2560*v,1410,.176,.146,.044);n(6500,.17,.122,.033);
-     if(id==='crack'){
-      n(2500,.55,.21,.052);t(1510,490,.32,.17,.045,'triangle');
-      for(let k=0;k<6;k++)t(rand(1820,5240),rand(800,1900),.101,.207,.039+k*.021);
-     }
-    }
-    if(crit){t(2220,3180,.213,.185,.026);t(3720,1570,.136,.26,.061);n(5400,.38,.142,.032)}
-    if(down){
-     t(510,115,.24,.197,.047,'triangle');t(108,37,.36,.228,.035);
-     n(1420,.42,.197,.066);t(1220,1820,.217,.27,.084);t(2180,2770,.114,.22,.127);
-    }
-    break;
+    this.feedback.play(this,cues[id]);break;
    }
    case 'metal':n(3840,.32,.12);t(2140*v,1160,.18,.31);t(3670*v,2930,.098,.33);break;
    case 'wood':n(880,.62,.16);t(330,112,.22,.1);n(520,.2,.11,.045);break;

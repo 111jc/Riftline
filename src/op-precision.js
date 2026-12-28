@@ -329,7 +329,7 @@ function barrel(g,id,s,h,m,t){
       for(const z of [front-12,end+17])h.screw(g,k,w+1,0,z,4.6);
     }
     if(compact){
-      g.plate([[end+67,-33],[end+140,-33],[end+157,-71],[end+133,-79],[end+112,-50],[end+67,-46]],29,grip,2.6);
+      if(!s.skipGrip)g.plate([[end+67,-33],[end+140,-33],[end+157,-71],[end+133,-79],[end+112,-50],[end+67,-46]],29,grip,2.6);
       g.box(-31,9,end+59,13,26,52,dark,3);
       g.cyl('z',-37,9,end+36,13,77,alloy,14);
       g.cyl('z',-37,9,end+1,14,17,dark,16);

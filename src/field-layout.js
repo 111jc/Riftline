@@ -1,3 +1,5 @@
+import {cityLayout} from './field-city-layout.js';
+import {jungleLayout} from './field-jungle-layout.js';
 // Metres. South is +Z. Vehicle heading zero faces north (-Z).
 export const FIELD_LAYOUT = [
   {
@@ -77,6 +79,7 @@ export const FIELD_LAYOUT = [
     loot:[[-15,20],[15,-20],[22,14],[-22,-14],[8,5],[-8,-5],[28,-5],[-28,5]],
     barrels:[[-22,19],[22,-19],[12,11],[-12,-11],[24,-4],[-24,4],[-4,-16],[4,16]],
     enemies:[[-14,17],[14,16],[-29,10],[28,8],[11,2],[-14,-3],[-31,-3],[31,-3],[-5,-10],[14,-11],[-24,-16],[8,-20],[-14,-22],[22,-26],[-5,-30],[8,-32]]
-  }
+  },
+  jungleLayout,cityLayout
 ];
 

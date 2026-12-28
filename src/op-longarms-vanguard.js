@@ -104,7 +104,7 @@ function forest({body:g,mag,bolt},s,h,m){
   // The forearm swells at the support hand with layered anti-slip scales.
   g.box(0,-22,-252,55,24,132,p.rubber,6.5);
   for(let i=0;i<10;i++)g.box(0,-23,-307+12*i,57,25,5.93,p.rib,2.53);
-  g.box(0,-29,-329,49,43,16,p.carbon,4.36,[-.18,0,0]);
+  if(!s.skipGrip)g.box(0,-29,-329,49,43,16,p.carbon,4.36,[-.18,0,0]);
   g.box(0,31,-267,28,10,156,p.gray,2.53);
   g.box(0,37,-241,19,3.77,93,p.carbon,1.39);
   g.label(0,39.16,-241,41,7.82,20,p.amber,top);
@@ -158,7 +158,7 @@ function burstRifle({body:g,mag,bolt},s,h,m){
   guardPanels(g,front,end,25,5,frame,1);
   h.upperRail(g,end+6,front-9,s.railY,23);
   g.box(0,-32,-293,36,15,118,p.carbon,2.72);
-  g.plate([[-337,-36],[-320,-41],[-278,-59],[-247,-55],[-249,-44],[-263,-36]],32,m,2.43);
+  if(!s.skipGrip)g.plate([[-337,-36],[-320,-41],[-278,-59],[-247,-55],[-249,-44],[-263,-36]],32,m,2.43);
   for(const k of sides){
     g.box(26*k,-9,-313,4.43,18,81,m,2.07);
     for(let i=0;i<9;i++)g.box(28*k,-10,-347+i*8.5,3.49,15,4.17,p.rib,.98,[.28,0,0]);

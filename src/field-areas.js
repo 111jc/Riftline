@@ -32,6 +32,8 @@ function workshops(ctx,cabinets,tables) {
   }
   for(const [x,z] of tables) {
     const piece=physics.add(x,.56,z,2.48,1.12,.96,'wood',54);
+    physics.sections(piece,[[x,0,z,2.48,.96],[x,1.026,z,2.54,1.05],
+      [x+.43,1.026,z-.28,1.064,.11],[x+.43,1.815,z-.28,1.064,.11]]);
     g.own(piece,()=>{
       g.box(x,.961,z,2.54,.13,1.05,0xf3f0ea,'wood');
       g.box(x,.29,z,2.48,.103,.96,steel,'paint');

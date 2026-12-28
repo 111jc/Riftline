@@ -38,7 +38,7 @@ try{
       if(phase!==stage&&phase>=0){
        stage=phase;inp.down.clear();inp.fire=false;
        if(stage===0){inp.down.add('KeyW')}
-       if(stage===1){inp.fire=true;inp.once.add('KeyG')}
+       if(stage===1){inp.fire=true;inp.once.add('Digit4')}
       }
       if(elapsed>=0){
        samples.push([Number((dt*1000).toFixed(2)),s.width,s.height,s.calls,s.tris]);

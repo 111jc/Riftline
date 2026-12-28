@@ -39,7 +39,7 @@ for(const id of ids){
     const parts=gunGeometry(id,tier),meshes=[];
     assert.ok(parts.body&&parts.mag&&parts.bolt);
     assert.equal(!!parts.pump,id===38||id===39);
-    assert.equal(!!parts.optic,w.base!==5);
+    assert.ok(parts.optic?.index?.count>18,s.name+' missing independent sight housing');
     let signed=false,n=0;
     for(const [key,g] of Object.entries(parts)){
       for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite),s.name+' '+key);
@@ -68,20 +68,29 @@ for(const id of ids){
   assert.ok(tris[0]<tris[1]&&tris[1]<tris[2],s.name+' detail change');
   summary.push([w.name,w.type,...tris]);
   rig.set(id,id%8);
+  const receiver=rig.root.getObjectByName(s.name);
+  const rearSight=receiver.getObjectByName('optic');
+  assert.equal(rearSight.parent,w.base===5?receiver.getObjectByName('bolt'):receiver,s.name+' sight parent');
   for(const quality of [0,1,2,3,4,5,1,5]){
     setOperatorQuality(quality);
     rig.update(0,{ads:1,ammo:w.mag,time:8});
     rig.root.updateMatrixWorld(true);
     assert.ok(Math.abs(rig.muzzle.x)<1e-6);
     rig.update(.026,{recoil:1,ammo:w.mag-1});
-    for(const reload of [0,.13,.27,.4,.53,.72,.8,1]){
+    for(const reload of [0,.13,.27,.32,.4,.53,.64,.72,.8,1]){
       rig.update(1/60,{reload,ammo:0,stock:w.stock});
       rig.root.updateMatrixWorld(true);
       rig.root.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
-      if(reload===.4){
-        const mag=rig.root.getObjectByName('mag');
-        if(id===39)assert.ok(rig.root.getObjectByName('pump').rotation.x<-1);
-        if(id===33)assert.ok(mag.position.y<-.1&&mag.position.z<0,'helix carrier path');
+      if(reload===.4&&id===39)assert.ok(rig.root.getObjectByName('pump').rotation.x<-1);
+      if(id===33){
+        const mag=receiver.getObjectByName('mag'),spent=receiver.getObjectByName('Spent magazine');
+        const center=mag.geometry.boundingBox.getCenter(new T.Vector3());
+        const delta=center.clone().applyMatrix4(mag.matrix).sub(center);
+        if(reload===.32)assert.ok(mag.visible&&delta.y<-.084&&delta.z<-.075,'helix leaves the socket forward');
+        if(reload===.4)assert.ok(!mag.visible&&spent.visible&&spent.position.y<-.1&&spent.position.z<0,
+          'spent helix must keep falling while the fresh one is hidden');
+        if(reload===.53)assert.ok(mag.visible&&delta.y<-.08&&delta.z<0,'fresh helix approaches from the front');
+        if(reload===.64)assert.ok(!spent.visible&&mag.visible&&delta.length()<.001,'helix seated');
       }
     }
   }

@@ -41,12 +41,8 @@ function vertex(b,v,n,c,k,uv,scale) {
   else if(Math.abs(n[0])>.7)b.uv.push((n[0]>0?-v[2]:v[2])/scale,v[1]/scale);
   else b.uv.push((n[2]>0?v[0]:-v[0])/scale,v[1]/scale);
 }
-export function removeGeometry(piece) {
-  if(!piece?.spans)return;
-  for(const span of piece.spans) {
-    const idx=span.b.index;
-    if(!idx)continue;
-    idx.array.fill(0,span.start,span.end);
+export function updateIndexRange(idx,startAt,endAt) {
+    const span={start:startAt,end:endAt};
     // Chain reactions may cut hundreds of independent faces before the next
     // draw. Bound the pending index uploads per batch, including culled meshes.
     const ranges=idx.updateRanges,last=ranges[ranges.length-1];
@@ -60,6 +56,15 @@ export function removeGeometry(piece) {
       idx.addUpdateRange(start,end-start);
     }else idx.addUpdateRange(span.start,span.end-span.start);
     idx.needsUpdate=true;
+}
+export function removeGeometry(piece) {
+  piece?.tree?.remove();
+  if(!piece?.spans)return;
+  for(const span of piece.spans) {
+    const idx=span.b.index;
+    if(!idx)continue;
+    idx.array.fill(0,span.start,span.end);
+    updateIndexRange(idx,span.start,span.end);
   }
   piece.spans=null;
 }
@@ -92,6 +97,15 @@ export function createMeshBuilder(rects,level=0) {
       vertex(target,d,normals?normals[3]:n,col,ao?ao[3]:1,uv?.[3],scale);
       target.i.push(i,i+1,i+2,i,i+2,i+3);attach(target,6);
     }else{target.i.push(i,i+1,i+2);attach(target,3);}
+  }
+  // Indexed scenery shares transformed vertices and reuses the same
+  // fracture spans as procedural props. Crates still break as a unit.
+  function indexed(key,color,points,normals,uv,indices,shades){
+    const target=bufferFor(meshes,key,points[0][0],points[0][2]);
+    const offset=target.p.length/3,col=linear(color);
+    for(let i=0;i<points.length;i++)vertex(target,points[i],normals[i],col,shades[i],uv[i],1);
+    for(let i=0;i<indices.length;i++)target.i.push(offset+indices[i]);
+    attach(target,indices.length);
   }
   function prism(key,color,o,u,v,w,shade=true) {
     const a=sub(sub(sub(o,u),v),w);
@@ -184,10 +198,11 @@ export function createMeshBuilder(rects,level=0) {
       object.name='Terrain · '+key;
       object.castShadow=!['wire','glass','stone','ridge','far','light','decal','grass','distant','grime','print','halo'].includes(key);
       object.receiveShadow=!['wire','far','light','distant','grime','halo'].includes(key);
+      target.object=object;
       root.add(object);result.push(object);
     }
     return result;
   }
-  return {own,face,prism,box,bar,pipe,disc,cable,card,finish};
+  return {own,face,indexed,prism,box,bar,pipe,disc,cable,card,finish};
 }
 

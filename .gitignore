@@ -10,3 +10,15 @@ tests/*.jpg
 tests/*.png
 tests/*.wav
 .env*
+/dist/
+/tools/local-release/
+/tools/sound.pending
+/assets/*.dat
+/assets/music-*.wav
+/lab/*.wav
+/tests/results3/
+/tests/preview/
+!/lab/index.html
+!/tools/toy-local/index.html
+/tests/operator-film*
+/tests/operator-menu-*

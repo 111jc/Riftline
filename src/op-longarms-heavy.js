@@ -164,7 +164,7 @@ export function automatic(id,{body:g,mag,bolt},s,h,m){
   g.cyl('z',0,0,s.end-19,22.83,17,p.machined,19);
   mouth(g,s.muzzle,22.19,10.82);
   g.box(0,-36,-308,37,14,112,p.carbon,3);
-  g.plate([[-358,-33],[-322,-44],[-284,-62],[-246,-64],[-261,-47],[-269,-46],[-262,-31]],29,p.rubber,2.45);
+  if(!s.skipGrip)g.plate([[-358,-33],[-322,-44],[-284,-62],[-246,-64],[-261,-47],[-269,-46],[-262,-31]],29,p.rubber,2.45);
   lamp(g,-33,2,-372);
   drum(mag,s.mag,m,h);
 }

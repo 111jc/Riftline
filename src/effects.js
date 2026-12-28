@@ -1,3 +1,4 @@
+import {boreJets} from './muzzle.js';
 import * as T from 'three';
 import {clamp,rand} from './data.js';
 import {particleMaps,BillboardStream,fragmentBatch} from './effects-batches.js';
@@ -11,15 +12,15 @@ const baseColors={wood:0x986343,glass:0x9cd6e3,dirt:0xb79975,metal:0x66696a,wate
   concrete:0xb7afa1,stone:0xa3917b,asphalt:0x746c64};
 const HIT={
   // count, bright core, outer tint, velocity, persistence, width, flash diameter
-  plate:[6,0xe8fbff,0x60dbff,3.83,.151,.018,.29],
-  hit:[4,0xffedd2,0xd09b71,2.47,.121,.015,.174],
-  crit:[10,0xfffee8,0xffb02f,5.39,.197,.022,.362],
-  down:[12,0xffd3a1,0xff592d,5.31,.22,.024,.396],
-  finish:[16,0xffefb2,0xff8b22,6.38,.253,.026,.487]
+  plate:[5,0xfff5df,0xe1ac72,4.54,.137,.012,.198],
+  hit:[4,0xe3b29a,0x8f5940,2.39,.093,.009,.114],
+  crit:[7,0xffebca,0xffa750,4.86,.145,.013,.196],
+  down:[8,0xffd0a2,0xe4864d,4.11,.136,.012,.21],
+  finish:[10,0xffead4,0xffae72,5.47,.163,.014,.242]
 };
 const ROCK=0,SPARK=1,PLATE=2;
 const makeChip=()=>({p:vec(),v:vec(),color:new T.Color(),width:0,length:0,g:0,life:0,age:0,drag:0,spin:0,type:0,phase:0,bounced:false});
-const makeSprite=()=>({visible:false,position:vec(),v:vec(),color:new T.Color(),size:0,age:0,life:0,opacity:0,mode:0,angle:0,spin:0,limit:0,priority:false});
+const makeSprite=()=>({visible:false,anchor:null,position:vec(),v:vec(),color:new T.Color(),size:0,age:0,life:0,opacity:0,mode:0,angle:0,spin:0,limit:0,priority:false});
 function fan(a,count,bias,up=1){
   return velocity.copy(U).multiplyScalar(Math.cos(a)*count)
     .addScaledVector(V,Math.sin(a)*count*up).addScaledVector(N,bias);
@@ -56,9 +57,10 @@ export class Effects{
   this.cursor=0;this.traceCursor=0;this.pulseCursor=0;this.time=0;
   this.lightTime=0;this.lightEnergy=0;
   this.torch=new T.PointLight(0xff8d33,0,17,1.76);scene.add(this.torch);
-  this.flash=new T.Sprite(new T.SpriteMaterial({map:particleMaps().glow,blending:T.AdditiveBlending,depthWrite:false,depthTest:false,transparent:true,toneMapped:false}));
+  this.flash=new T.Sprite(new T.SpriteMaterial({map:particleMaps().glow,blending:T.AdditiveBlending,depthWrite:false,depthTest:true,transparent:true,toneMapped:false}));
   this.flash.name='Bore flash';this.flash.visible=false;
-  handScene.add(this.flash);this.flashTime=0;this.flashPeak=0;this.flashOrigin=null;
+  this.jets=boreJets();this.boreAxis=vec();this.flashRoll=0;
+  handScene.add(this.flash,this.jets);this.flashTime=0;this.flashPeak=0;this.flashOrigin=null;
   this.glint=new T.PointLight(0xffa65e,0,1.12);handScene.add(this.glint);
   this.scars=Array.from({length:12},()=>{const q=shade(scene,1,1,1);q.visible=false;return q;});
   this.scar=0;this._resetFrame();
@@ -82,6 +84,14 @@ export class Effects{
   const lens=Math.max(1,Math.abs(this.camera.projectionMatrix?.elements[5]||1)*.74);
   return clamp(.51+distance*.044/lens,.56,2.04);
  }
+ // Scale the contact response independently of the terrain, so the same
+ // hit seen through a long optic does not fill the entire sight with sparks.
+ _contactSize(p){
+  if(!this.camera)return 1;
+  const projection=Math.abs(this.camera.projectionMatrix?.elements[5]||1);
+  const angular=this.camera.position.distanceTo(p)/Math.max(1,projection);
+  return Math.min(this._size(p),Math.max(.075,angular*.31));
+ }
  // Use a priority reserve for short confirmation flashes and sharp plate
  // fragments. A wall collapse must not starve the next direct impact.
  _cloud(pos,v,size,life,color,opacity,mode,limit,delay=0,priority=false,angle=NaN){
@@ -96,12 +106,12 @@ export class Effects{
       if(!s.visible)break;
     }
   }
-  s.visible=true;s.position.copy(pos);
+  s.anchor=null;s.visible=true;s.position.copy(pos);
   if(finite(v))s.v.copy(v);else s.v.set(0,0,0);
   s.color.setHex(color);
   if(mode===1)s.color.multiplyScalar(1.85);
   s.size=size;s.age=-delay;s.life=life;s.opacity=opacity;s.mode=mode;s.limit=limit;s.priority=priority;
-  s.angle=Number.isFinite(angle)?angle:rand(0,TAU);s.spin=rand(-.73,.73);
+  s.angle=Number.isFinite(angle)?angle:rand(0,TAU);s.spin=rand(-.73,.73);return s;
  }
  puff(pos,v,size,life,color,opacity,hot=false,flash=false){
   this._cloud(pos,v,size,life,color,opacity,flash?1:hot?2:0,flash?.14:.19);
@@ -129,28 +139,28 @@ export class Effects{
   for(const a of this.cracks)if(this.time-a.time<.045&&a.p.distanceToSquared(point)<.0676)return;
   const seen=this.cracks[this.crackCursor++%this.cracks.length];seen.p.copy(point);seen.time=this.time;
   this._basis(point,dir,true);
-  const scale=this._size(point);
-  origin.copy(point).addScaledVector(N,.092*scale);
-  this._cloud(origin,null,.543*scale,.086,0x90eaff,.84,1,.064,0,true,.06);
-  // Strong sideways impulses, a few slower falling facets, then a second
-  // white glint well clear of the centre of the reticle.
-  const count=10+this.tier*2,theta=rand(0,TAU);
+  const scale=this._contactSize(point);
+  origin.copy(point).addScaledVector(N,.064*scale);
+  this._cloud(origin,null,.293*scale,.061,0xe2f1fb,.58,1,.038,0,true,-.18);
+  this._cloud(origin,velocity.copy(N).multiplyScalar(.31).addScaledVector(UP,.32),.46*scale,.198,0xa9aca7,.43,0,.048);
+  // Ceramic plates kick out a few cold-grey splinters. They tumble and
+  // slow quickly. Only the smallest fragments keep a bright leading edge.
+  const count=7+this.tier,theta=rand(0,TAU);
   for(let i=0;i<count;i++){
-    const a=theta+TAU*(i+rand(-.225,.225))/count;
-    fan(a,1,rand(.18,.64),.77).addScaledVector(UP,.15).normalize();
-    const len=rand(.058,.146)*scale;
-    tmp.copy(origin).addScaledVector(velocity,.066*scale);
-    velocity.multiplyScalar(rand(2.43,5.11)*scale);
-    this._emit(tmp,velocity,i%4===0?0xeaffff:i%3===0?0x2089da:0x56dfff,
-      len*rand(.39,.76),rand(.236,.446),PLATE,len,10.6,3.91,i%3===0?.029:0,true);
+    const a=theta+(i%2?Math.PI:0)+rand(-1.06,1.06);
+    fan(a,1,rand(.25,.81),.84).addScaledVector(UP,.11).normalize();
+    const len=rand(.032,.086)*scale;
+    tmp.copy(origin).addScaledVector(velocity,.043*scale);
+    velocity.multiplyScalar(rand(2.15,4.84)*scale);
+    this._emit(tmp,velocity,i%4===0?0xbfcad1:i%3===0?0x3f5057:0x798b93,
+      len*rand(.32,.68),rand(.187,.363),PLATE,len,13.8,4.7,i%3===0?.021:0,true);
   }
-  for(let i=0;i<7;i++){
-    const a=theta+TAU*(i+.48)/7;
+  for(let i=0;i<5;i++){
+    const a=theta+TAU*(i+rand(.06,.83))/5;
     fan(a,1,.39,.58).normalize();
-    tmp.copy(origin).addScaledVector(velocity,.113*scale);
-    if(i===3)this._cloud(tmp,null,.33*scale,.074,0xb3edff,.67,1,.04,.054,true,-.19);
-    this._emit(tmp,velocity.multiplyScalar(rand(4.7,7.2)*scale),i%2?0x76dcff:0xdafeff,
-      .017*scale,rand(.126,.207),SPARK,rand(.119,.225)*scale,3,4.48,i%2*.014,true);
+    tmp.copy(origin).addScaledVector(velocity,.064*scale);
+    this._emit(tmp,velocity.multiplyScalar(rand(3.8,6.2)*scale),i%2?0xffc586:0xe7f4ff,
+      .012*scale,rand(.09,.152),SPARK,rand(.049,.128)*scale,5.82,4.61,i%2*.009,true);
   }
  }
  strike(point,dir=null,kind='hit'){
@@ -162,33 +172,31 @@ export class Effects{
   this.lastHit.copy(point);this.lastHitTime=this.time;this.lastKind=kind;
   this.strikesLeft--;
   const [n,core,hue,force,life,width,size]=HIT[kind]||HIT.hit;
-  const scale=this._size(point),phase=rand(-.26,.26),plate=kind==='plate';
+  const scale=this._contactSize(point),phase=rand(-.54,.54),plate=kind==='plate';
   this._basis(point,dir,true);
   origin.copy(point).addScaledVector(N,.063*scale);
-  this._cloud(origin,null,size*scale,critical?.082:.067,core,kind==='hit'?.36:.66,1,final?.054:.038,0,true,phase);
+  this._cloud(origin,null,size*scale,critical?.061:.052,core,kind==='hit'?.196:.48,1,final?.032:.027,0,true,phase);
   for(let i=0;i<n;i++){
-    const a=final?(i%2?Math.PI:0)+phase+rand(-.8,.8):phase+(i+rand(-.28,.28))*TAU/n;
-    const fabric=kind==='hit'&&i>0;
-    fan(a,1,rand(.12,.52),critical?1:.74).addScaledVector(UP,critical?.27:.07).normalize();
-    tmp.copy(origin).addScaledVector(velocity,scale*(final?.092:.047));
+    const a=phase+(i%3===0?Math.PI:0)+rand(-1.06,1.06);
+    const fabric=kind==='hit'||!plate&&(i%2===1||i===2);
+    fan(a,1,rand(.09,.61),critical?.87:.69).addScaledVector(UP,critical?.213:.09).normalize();
+    tmp.copy(origin).addScaledVector(velocity,scale*(final?.066:.036));
     velocity.multiplyScalar(scale*force*rand(.59,1.31));
-    const delay=final&&i%3===0?.048:critical&&i%3===0?.018:0;
-    if(fabric)this._emit(tmp,velocity,i%2?0x634539:0x72695c,.045*scale,.258,ROCK,0,9,4,0,true);
+    const delay=final&&i%3===0?.026:critical&&i%3===0?.014:0;
+    if(fabric)this._emit(tmp,velocity,i%2?0x534a40:0x764f43,rand(.016,.036)*scale,.199,ROCK,0,11,4.8,delay,true);
     else this._emit(tmp,velocity,i%3===0?core:hue,width*scale*rand(.79,1.23),life*rand(.78,1.32),
-      SPARK,scale*rand(.061,plate?.125:critical?.214:.158),final?5:3,4.32,delay,true);
+      SPARK,scale*rand(.037,plate?.112:critical?.151:.103),final?7:5,4.69,delay,true);
   }
   if(plate){
     for(let i=0;i<2;i++){
       fan(i*Math.PI+phase,1,.39).multiplyScalar(2.48*scale);
-      this._emit(origin,velocity,0x5ddfff,.035*scale,.186,PLATE,.067*scale,8,3.35,0,true);
+      this._emit(origin,velocity,0x8597a5,.022*scale,.163,PLATE,.049*scale,10,3.35,0,true);
     }
   }else if(final){
-    for(const side of [-1,1]){
-      tmp.copy(origin).addScaledVector(U,.14*scale*side).addScaledVector(V,.073*scale);
-      this._cloud(tmp,null,scale*(critical?.38:.27),.093,hue,.62,1,.041,.052,true,side*.146);
-    }
-  }else if(!critical){
-    this._cloud(origin,velocity.copy(N).multiplyScalar(.27).addScaledVector(UP,.31),scale*.31,.215,0xb3937b,.359,0,.038);
+    tmp.copy(origin).addScaledVector(U,.076*scale).addScaledVector(V,.06*scale);
+    this._cloud(tmp,velocity.copy(U).multiplyScalar(.51).addScaledVector(UP,.34),scale*.412,.211,0x766559,.45,0,.044);
+  }else{
+    this._cloud(origin,velocity.copy(N).multiplyScalar(.27).addScaledVector(UP,.31),scale*.31,.181,0x8e7d70,.415,0,.032);
   }
  }
  burst(p,n,kind='concrete',count=8){
@@ -272,24 +280,26 @@ export class Effects{
       hot?rand(.123,.479):0,16,hot?1.32:.74,i%4*.016);
   }
  }
- tracer(a,b,enemy=false){
+ tracer(a,b,enemy=false,explosive=false){
   if(!finite(a)||!finite(b))return;
   const distance=a.distanceTo(b);if(distance<1.15)return;
   const e=this.traces[this.traceCursor++%this.traces.length];
   e.p.copy(a);e.v.subVectors(b,a).multiplyScalar(1/distance);
-  e.distance=distance;e.age=0;e.enemy=enemy;
-  e.life=clamp(.073+distance*.00038,.077,.148)*(enemy?1.2:1);
+  e.distance=distance;e.age=0;e.enemy=enemy;e.explosive=explosive;
+  e.life=clamp(.073+distance*.00038,.077,.148)*(explosive?1.46:enemy?1.2:1);
  }
- muzzle(point){
-  if(finite(point))this._cloud(point,null,.791,.089,0xffbd56,.94,1,.089,0,true);
- }
- weapon(point,ads,mult=1){
+ muzzle(point,anchor=null){
   if(!finite(point))return;
-  this.flashOrigin=point;this.flash.position.copy(point);
-  this.flash.material.rotation=rand(0,TAU);
-  this.flashSize=(ads?.116:.238)*rand(.87,1.12)*clamp(mult,.18,1.56);
-  this.flashPeak=clamp(mult,.18,1.26)*(ads?.67:.87);
-  this.flashTime=.076;this.flashAge=0;
+  const flare=this._cloud(point,null,anchor ? .355 : .475,.054,0xffbf61,.94,1,.067,0,true);
+  if(flare)flare.anchor=anchor;
+ }
+ weapon(point,ads,mult=1,axis=null){
+  if(!finite(point))return;
+  this.flashOrigin=point;this.flashAxis=axis;
+  this.flashRoll=this.flash.material.rotation=rand(0,TAU);
+  this.flashSize=(ads?.096:.145)*rand(.87,1.12)*clamp(mult,.18,1.31);
+  this.flashPeak=clamp(mult,.18,1.13)*(ads?.69:.9);
+  this.flashTime=.057;this.flashAge=0;
  }
  _trace(e,dt){
   if(e.age>=e.life)return;
@@ -297,7 +307,7 @@ export class Effects{
   const k=e.age/e.life,l=e.distance;
   const front=l*clamp(.163+.98*k),span=Math.min(l*.267,e.enemy?5.2:4.16);
   const start=Math.max(.058,front-span*(1-.772*k*k));
-  const w=(e.enemy?.018:.0115)*clamp(.8+l*.009,.8,1.62)*(1-.7*k);
+  const w=(e.explosive?.041:e.enemy?.018:.0115)*clamp(.8+l*.009,.8,1.62)*(1-.7*k);
   const m=this.sparks;
   dummy.position.copy(e.p).addScaledVector(e.v,(start+front)*.5);
   dummy.quaternion.setFromUnitVectors(FORWARD,e.v);
@@ -306,7 +316,7 @@ export class Effects{
   for(let pass=0;pass<2;pass++){
     const width=w*(pass?1:2.67);
     dummy.scale.set(width,width,length*(pass?.94:1));dummy.updateMatrix();
-    tint.setHex(e.enemy?(pass?0xffb044:0xff5e12):(pass?0xffefb5:0xff9f39)).multiplyScalar((pass?1.97:.33)*(1-k*k));
+    tint.setHex(e.explosive?(pass?0xffde91:0xf46a24):e.enemy?(pass?0xffb044:0xff5e12):(pass?0xffefb5:0xff9f39)).multiplyScalar((pass?1.97:.33)*(1-k*k));
     m.setMatrixAt(m.count,dummy.matrix);m.setColorAt(m.count++,tint);
   }
  }
@@ -315,14 +325,19 @@ export class Effects{
   this.time+=dt;
   this.lightTime=Math.max(0,this.lightTime-dt);this.torch.intensity=this.lightEnergy*(this.lightTime/.32)**2;
   if(this.flashTime>0){
-    this.flashAge=advance(this.flashAge,dt,.076);this.flashTime=Math.max(0,.076-this.flashAge);
-    const energy=this.flashPeak*(this.flashTime/.076)**1.77;
-    this.flash.visible=energy>.018&&this.flashOrigin.z<-.073;
-    this.flash.position.copy(this.flashOrigin);
-    this.flash.scale.setScalar(Math.min(-this.flashOrigin.z*.315,this.flashSize*(1+this.flashAge*3.6)));
-    this.flash.material.opacity=energy;
-    this.glint.position.copy(this.flash.position);this.glint.position.z+=.09;
-    this.glint.intensity=energy*.129;
+    this.flashAge=advance(this.flashAge,dt,.057);this.flashTime=Math.max(0,.057-this.flashAge);
+    const energy=this.flashPeak*(this.flashTime/.057)**1.57;
+    const flash=this.flash,jets=this.jets,axis=this.boreAxis;
+    flash.visible=jets.visible=energy>.014&&this.flashOrigin.z<-.073;
+    if(finite(this.flashAxis)&&this.flashAxis.lengthSq()>.0001)axis.copy(this.flashAxis).normalize();
+    else axis.set(0,0,-1);
+    const radius=Math.min(-this.flashOrigin.z*.244,this.flashSize*(1+this.flashAge*3.2));
+    jets.position.copy(this.flashOrigin);jets.quaternion.setFromUnitVectors(FORWARD,axis);
+    jets.rotateZ(this.flashRoll);jets.scale.setScalar(radius/.161);jets.material.uniforms.power.value=energy;
+    flash.position.copy(this.flashOrigin).addScaledVector(axis,radius*.215);
+    flash.scale.setScalar(radius);flash.material.opacity=energy*.64;
+    this.glint.position.copy(flash.position).addScaledVector(axis,-.049);
+    this.glint.intensity=flash.visible?energy*.064:0;
   }
   const {debris,sparks,plates}=this;debris.count=sparks.count=plates.count=0;
   for(const e of this.traces)this._trace(e,dt);
@@ -332,7 +347,14 @@ export class Effects{
    const waiting=s.age<0;
    s.age=advance(s.age,dt,s.life);
    if(waiting&&s.age<=0)continue;
-   if(s.age>=s.life){s.visible=false;continue;}
+   if(s.age>=s.life){s.anchor=null;s.visible=false;continue;}
+   // The weapon continues to move between simulation and presentation.
+   // Keep the short flash on its tip, including during recoil and strafes.
+   if(s.anchor){
+    if(!s.anchor.root?.visible){s.anchor=null;s.visible=false;continue}
+    const point=s.anchor.getMuzzle(s.position);
+    if(point!==s.position)s.position.copy(point);
+   }
    const x=s.age/s.life;
    const step=Math.min(dt,s.age);
    s.position.addScaledVector(s.v,step);s.v.multiplyScalar(Math.exp(-step*(s.mode===2?1.91:1.04)));s.angle+=s.spin*step;
@@ -389,6 +411,7 @@ export class Effects{
   this.glares.dispose();this.clouds.dispose();
   for(const m of this.batches){m.removeFromParent();m.dispose();m.material.dispose();m.geometry.dispose();}
   this.flash.removeFromParent();this.flash.material.dispose();
+  this.jets.removeFromParent();this.jets.geometry.dispose();this.jets.material.dispose();this.flashAxis=null;
   this.glint.removeFromParent();this.torch.removeFromParent();
   for(const s of this.scars){s.removeFromParent();s.material.dispose();s.geometry.dispose();}
   this.chips.length=this.free.length=this.sprites.length=0;this.flashOrigin=null;

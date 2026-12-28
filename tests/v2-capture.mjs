@@ -70,7 +70,7 @@ try{
     if(id===0){
      hold('KeyW',t>.18&&t<1.34);
      if(t<1.52){g.yaw=-.14*smooth(.15,1.5,t);g.pitch=-.068+.105*smooth(.34,1.5,t)}
-     trigger('drone',t,1.48,()=>tap('Digit6'));
+     trigger('drone',t,1.48,()=>tap('KeyT'));
      if(t>2.08){g.pitch=-.84-.13*smooth(2.1,4,t)+.57*smooth(4,6,t);g.yaw=-.14+.27*smooth(2.7,5.82,t)}
      hold('Space',t>3.72&&t<4.84);
      hold('KeyW',t>4.77)
@@ -82,7 +82,7 @@ try{
      if(t>=2.86){
       g.pitch=-.28*smooth(2.86,3.47,t)+.21*smooth(3.75,4.87,t);
       g.yaw=-.14+.074*smooth(3.5,4.6,t);
-      trigger('smoke',t,3.61,()=>tap('KeyT'));hold('KeyW',t>4.44);
+      trigger('smoke',t,3.61,()=>tap('Digit6'));hold('KeyW',t>4.44);
      }
     }else if(id===2){
      hold('KeyW',t<1.48||t>3.75);hold('KeyD',t<.84);hold('ShiftLeft',t<.84);
@@ -95,7 +95,7 @@ try{
      if(t>.72&&e)aimAt(e,.26);
      hold('KeyS',t>1.1&&t<2.07);
      inp.fire=t>1.28&&t<6.22&&!!e;
-     trigger('echo',t,3.7,()=>tap('KeyX'))
+     trigger('echo',t,3.7,()=>tap('KeyN'))
     }
    }
    const draw=(delta)=>{

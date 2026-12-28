@@ -13,18 +13,18 @@ try{
  await p.goto(pathToFileURL(resolve('tests/debug.html')).href,{timeout:55000});
  await click('updates');await snap('updates');await click('close');
  await click('mode',3);await click('zones');await click('map',3);await click('play');await game();await delay(360);
- assert(await run(()=>!!document.pointerLockElement));
+ assert(await run(()=>!document.pointerLockElement));
  const before=await run(()=>dev.g.yaw);
- await p.mouse.move(250,180);await p.mouse.move(292,188,{steps:14});await delay(230);
+ await run(()=>{for(let i=0;i<14;i++)document.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',isPrimary:true,movementX:3,movementY:1}))});await delay(230);
  const after=await run(()=>dev.g.yaw);
- console.log('real pointer',before,after);assert(Math.abs(after-before)>.01&&Math.abs(after-before)<.3);
+ console.log('simulated movement',before,after);assert(Math.abs(after-before)>.01&&Math.abs(after-before)<.3);
  await run(()=>{document.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',isPrimary:true,movementX:2097,movementY:-1200}))});
  await delay(160);assert.equal(after,await run(()=>dev.g.yaw));
  await p.keyboard.down('w');await delay(330);await p.keyboard.up('w');assert.equal(after,await run(()=>dev.g.yaw));
  await p.mouse.down({button:'right'});await p.keyboard.down('q');await delay(370);assert(await run(()=>!dev.g.drone&&dev.g.lean<-.8));
- await p.keyboard.up('q');await p.mouse.up({button:'right'});await p.keyboard.press('6');await delay(920);
+ await p.keyboard.up('q');await p.mouse.up({button:'right'});await p.keyboard.press('KeyT');await delay(920);
  assert(await run(()=>!!dev.g.drone&&dev.g.body.root.visible));await snap('droneReal');
- await p.keyboard.press('6');await p.keyboard.press('Escape');await click('saveLeave');await snap('continue');await click('continueRun');await game();
+ await p.keyboard.press('KeyT');await p.keyboard.press('Escape');await click('saveLeave');await snap('continue');await click('continueRun');await game();
  assert.equal(await run(()=>dev.g.map),3);await p.keyboard.press('Escape');await click('abort');await click('home');
  for(const id of [4,5,6,7,8]){
   if(id===6){await click('allModes');await click('mode',6);await click('chapter',0)}

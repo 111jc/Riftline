@@ -1,3 +1,4 @@
+import {cargoScan} from './field-scans.js';
 import {tint,clamp} from './field-mesh.js';
 
 export const rust=0xc05124, orange=0xe6742f, teal=0x147788, navy=0x263f48,
@@ -19,9 +20,11 @@ export function createBuildings(ctx) {
   function crate(x,z,size=1.36,base=0,num=0) {
     const w=size,h=size*.87,d=size*.91,y=base+h*.5;
     const b=physics.add(x,y,z,w,h,d,'wood',42+size*4);
+    b.panelType='crate';
     ctx.detailInfo.crates.push({x,y,z,w,h,d,b});
     own(b,()=>{
       const seed=rng();
+      if(cargoScan(ctx,b,x,base,z,w,h,d,seed))return;
       const wood=tint(0xf6deb8,.84+seed*.34);
       box(x,y,z,w-.105,h-.04,d-.105,wood,'wood');
       for(const a of [-1,1]) {
@@ -52,6 +55,7 @@ export function createBuildings(ctx) {
   function barrier(x,z,axis=0,len=3.3,h=1.02) {
     const D=(a,b)=>axis?[b,h,a]:[a,h,b];
     const piece=physics.add(x,h*.5,z,...D(len,.62),'concrete',148);
+    piece.panelType='barrier';
     ctx.detailInfo.barriers.push({x,z,axis,len,h,piece});
     own(piece,()=>{
       const dim=(u,v,a)=>axis?[a,v,u]:[u,v,a];
@@ -70,6 +74,7 @@ export function createBuildings(ctx) {
     const dims=(u,v,a)=>axis?[a,v,u]:[u,v,a];
     const bx=(u,v,a,b,c,d,col,k='metal')=>box(...pt(u,v,a),...dims(b,c,d),col,k);
     const piece=physics.add(...pt(0,h*.5,0),...dims(len,h,w),'metal',306);
+    piece.panelType='container';piece.material='thinMetal';
     ctx.detailInfo.containers.push({x,z,w,h,axis,color,base,len,piece});
     own(piece,()=>{
       bx(0,h*.5,0,len-.1,h-.08,w-.10,color);

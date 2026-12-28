@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {gearTier,linkTier} from './op-quality.js';
 import {dress} from './op-finish.js';
-import {Batch, PI, HALF, TAU, rad, vec, surface, tone, rubber, iron, cloth, uniform, lit, glass} from './op-geometry.js';
+import {Batch, PI, HALF, TAU, surface, rubber, iron, cloth, uniform, lit, glass} from './op-geometry.js';
+import {buildGlove} from './op-glove.js';
 
 const glove={...cloth(0x534f46),f:13};
 const palm=cloth(0x3a3934);
@@ -26,12 +27,6 @@ const grip=rubber(0x323432);
 const piping=rubber(0x212321);
 const sides=[-1,1];
 
-function basis(dir,normal){
-  const y=vec(dir).normalize();
-  const x=y.clone().cross(vec(normal)).normalize();
-  const z=x.clone().cross(y).normalize();
-  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-}
 function chronograph(g){
   // Woven strap across the cuff, raised bezel, stepped buttons and cyan LCD.
   g.loft([
@@ -144,16 +139,16 @@ function pocket(j,left){
     for(const s of sides)p.seam([[-7,s*5.3,3.8],[14,s*5.3,3.8]],stitch,.42,3.9);
   }));
 }
-function sleeve(g,side,origin,dir){
+function sleeve(g,side){
   const left=side<0;
-  const up=[side*.32,.89,.32];
-  g.under(origin,basis(dir,up),j=>{
+  g.under([0,0,0],null,j=>{
     // Glove cuff, closure, exposed undershirt and wrinkled oversleeve.
     j.loft([
-      [-34,0,0,29,26,.76],[-8,0,0,37,32],[6,0,0,40,35],[20,0,0,38,34,.83],[23,0,0,34,30,.64]
+      [-19,0,0,23,21,.49],[-15,0,0,29,25,.69],[-9,0,0,32,28],[-3,0,0,35,31],
+      [3,0,0,38,33],[9,0,0,37,32,.78],[15,0,0,39,34],[23,0,0,35,31,.61]
     ],glove,16,.88,1.1);
     j.loft([
-      [-4,0,0,39,35,.65],[-2,0,0,41,36],[14,0,0,41,36],[17,0,0,38,34,.55]
+      [0,0,0,37,32,.65],[2,0,0,39,34],[15,0,0,41,35],[18,0,0,38,33,.55]
     ],leather,16,.9,.55);
     j.box(21,6,30,27,15,7,cover,2,[0,.52,0]);
     j.box(24,6,33,14,12,4,orange,1,[0,.52,0]);
@@ -162,13 +157,18 @@ function sleeve(g,side,origin,dir){
       [68,0,0,42,38],[79,0,0,39,35,.58],[96,0,0,38,35,.46]
     ],rubber0,16,.94,1);
     if(left)chronograph(j);
+    for(let k=0;k<4;k++){
+      const y=20+k*2.68;
+      j.loft([[y,0,0,40,34,.62],[y+.92,0,0,41,35],[y+1.72,0,0,40.7,34.7,.71]],piping,15,.93);
+    }
     j.loft([
       [62,0,0,40,36,.5],[65,0,0,45,41,.79],[69,0,0,48,42],[82,0,0,49,43],
       [88,0,0,46,41,.72],[93,0,0,45,39,.6],[102,0,0,52,46],[116,0,0,56,48],
       [136,2,0,59,51],[149,1,0,56,48,.79],[157,-1,0,53,47,.68],
       [166,-1,0,58,52],[181,0,0,63,57],[199,0,1,61,58,.83],[208,0,0,57,55,.55],
       [225,1,0,65,58],[238,2,0,68,64],[263,0,0,70,62,.9],[288,0,0,67,60,.74],
-      [309,0,0,70,63],[360,0,-6,73,68],[425,0,-11,61,62,.7]
+      [307,1,0,70,63],[328,side*3,0,69,61,.82],
+      [340,side*5,-2,62,61,.71],[353,side*4,-4,69,67],[378,side*4,-7,70,66],[425,0,-11,61,62,.7]
     ],jacket,18,.92,3.4);
     j.loft([
       [66,0,0,48,43,.65],[68,0,0,49,45],[88,0,0,50,45],[90,0,0,47,42,.56]
@@ -178,7 +178,7 @@ function sleeve(g,side,origin,dir){
     j.box(20,78,46,7,10,3,orange,.95,[0,.28,0]);
     if(j.tier){
       pocket(j,left);
-      for(const h of [1,14]){
+      for(const h of [3,14]){
         const line=[];
         for(let i=0;i<=12;i++){
           const a=-1.18+i*.194;
@@ -209,125 +209,168 @@ function sleeve(g,side,origin,dir){
     });
   });
 }
-function support(g){
-  // The palm cups the handguard from underneath. The thumb points downrange,
-  // with the remaining fingers curled up along its opposite side.
-  g.hose([[-68,-44,56],[-53,-42,42],[-40,-43,27],[-28,-46,12],[-20,-45,-9],[-17,-42,-28]],
-    [32,37,33,35,30,23],glove,16);
-  g.loft([
-    [-76,-24,6,16,25,.57],[-70,-23,5,32,41],[-61,-19,0,44,53],[-46,-12,0,46,52],
-    [-36,-12,0,42,48,.88],[-28,-21,2,29,44,.74],[-20,-31,9,13,23,.67]
-  ],palm,16,.84,1);
-  for(let j=0;j<4;j++){
-    const z=-37+j*23,short=j===3?9:0;
-    const r=j===3?10:11.8;
-    g.hose([
-      [-18,-53,z],[2,-52,z],[17,-48,z],[29,-42,z],[36,-34,z],[39,-24,z],
-      [39,-12,z],[36,-2-short,z],[32,4-short,z],[30,6-short,z]
-    ],[r,r+1,r+1,r,r+.7,r,r,r*.91,r*.64,r*.34],glove,10);
-    g.hose([[-12,-63,z],[3,-62,z],[20,-58,z],[33,-49,z],[41,-43,z]],
-      [5,7.5,8,7,4],leather,7);
-    g.hose([[40,-35,z],[46,-28,z],[47,-17,z],[44,-8-short,z]], [4,7.5,6.7,4],leather,7);
-    g.hose([[3,-64,z-6],[18,-60,z-6],[31,-53,z-6],[41,-43,z-6]],.8,seam,4);
-    g.hose([[22,-56,z-9],[28,-55,z],[23,-55,z+9]],1.15,palm,5);
-    g.ball(34,-29,z,11,10,10,cover,8,5);
-    if(g.tier){
-      g.gusset([[1,-52,z,11],[17,-48,z,11.6],[28,-42,z,11.4],[36,-33,z,11.5],[39,-20,z,11.3]],
-        [.58,-.83,.07],1.62,grip,2.85,g.tier>1?seam:null);
-    }
-  }
-  g.hose([
-    [-61,-40,49],[-57,-24,39],[-53,-10,28],[-48,4,15],[-43,12,1],
-    [-40,14,-13],[-38,14,-26],[-36,12,-39],[-36,11,-46],[-36,10,-51]
-  ],[25,26,22,18,15.5,14,13,12,9,4],glove,14);
-  g.hose([[-76,-26,39],[-70,-10,31],[-62,4,17],[-55,14,3]], [9,13,12,6],cover,9);
-  g.hose([[-65,-2,31],[-57,12,21],[-48,22,10],[-43,26,-3]], [4,6,5,3],leather,7);
-  g.hose([[-53,12,-3],[-53,12,-18],[-49,11,-33],[-45,10,-43]], [5,6,5,3],leather,7);
-  g.hose([[-48,20,-8],[-46,23,-18],[-44,23,-30],[-41,20,-41]],1.05,seam,5);
-  g.hose([[-67,-15,43],[-65,-6,38],[-56,8,27],[-48,17,16],[-45,21,9]],1.3,seam,5);
-  g.hose([[-71,-24,46],[-68,-10,43],[-59,4,35],[-51,16,22]], [4,5,5,3],leather,7);
-  g.hose([[-54,-26,56],[-47,-12,45],[-40,-1,32],[-36,11,18]],1.4,palm,5);
-  g.hose([[-52,-19,53],[-45,-7,42],[-38,4,30]],.88,seam,5);
-  for(let i=0;i<3;i++)g.hose([[-54+i*2,12+i,-3-i*6],[-47+i*2,24,-4-i*6],[-37,27,-6-i*6]],1.6,palm,5);
-  g.under([-65,-34,24],[.18,-.93,.6],d=>{
-    d.box(0,0,0,33,38,11,leather,5);
-    d.box(0,0,5,26,30,6,cover,2);
-    d.label(0,0,8.5,51,19,62,seam);
-  });
-  if(g.tier){
-    // The visible thumb saddle has two leather panels and a separate flexible
-    // joint. Continuous edging follows the angle from metacarpal to fingertip.
-    const top=[-.46,.61,.72];
-    g.gusset([[-60,-36,46,26],[-56,-26,41,28],[-54,-16,32,25],[-50,-4,22,23],[-46,6,12,20],[-43,12,1,16]],
-      top,1.92,leather,2.85,stitch);
-    g.gusset([[-59,-33,45,28],[-55,-23,37,31],[-51,-13,31,27],[-49,-6,23,26]],
-      top,1.15,grip,1.64,null);
-    g.gusset([[-42,13,-2,15.5],[-40,14,-14,14.7],[-38,14,-24,14.1],[-36,12,-36,12.6],[-36,10,-46,9.3]],
-      [-.54,.92,.12],1.54,cover,1.84,seam);
-    g.hose([[-53,8,-35],[-48,17,-42],[-41,21,-44],[-35,22,-42]],1.07,edging,5);
-    g.seam([[-73,-33,64],[-69,-21,59],[-61,-7,49],[-52,5,36],[-45,15,19]],seam,.63,4.25);
-    for(let i=0;i<3;i++){
-      const e=i*3.3;
-      g.hose([[-62+e*.65,5+e,23-e],[-58+e*.52,12+e*.67,25-e],[-48+e*.37,16+e*.73,27-e],[-40,19+e*.45,27-e]],
-        1.7,piping,6);
-    }
-  }
-  sleeve(g,-1,[-74,-47,61],[-.57,-.42,.73]);
+// Keep one wrist-space mesh per hand and geometry tier. Every finger, seam
+// and knuckle shares indices across the authored poses. The renderer blends
+// positions and normals; no glove swaps or per-frame vertex uploads occur.
+const leftPoses=[
+  ['support','support'],['open','open',0],['vertical','vertical'],
+  ['pistol','pistol'],['pinch','pinch'],
+  ['mag','mag',1,39,65],['narrow','mag',1,32,43],['wide','mag',1,45,83],
+  ['top','mag',1,41,29],['broad','support',1,60,65],
+];
+const rightPoses=[
+  ['trigger','trigger'],['open','open',.14],['pinch','pinch'],['rest','trigger',.86],
+  ['vertical','vertical'],['handle','mag',1,33,37],
+];
+// A palm supporting a horizontal guard is turned by roughly a third-turn
+// relative to a magazine grip. Remove that rigid rotation before morphing.
+// Otherwise every knuckle would collapse towards the centre at mid-reach.
+function palmBasis(up,forward){
+  const y=new T.Vector3(...up).normalize();
+  const x=new T.Vector3(...forward).cross(y).normalize();
+  const z=x.clone().cross(y);
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
 }
-function triggerHand(g){
-  g.hose([[41,-124,108],[36,-112,87],[32,-102,70],[31,-99,51],[28,-99,29],[26,-103,15]],
-    [32,36,35,35,31,22],glove,16);
-  g.loft([
-    [-151,32,51,14,25,.6],[-142,31,44,26,33],[-127,33,43,27,44],
-    [-101,34,39,23,44],[-77,32,36,23,42],[-63,28,36,21,33],[-56,26,34,14,22,.7]
-  ],palm,14,.87,1.3);
-  for(let i=0;i<3;i++){
-    const y=-91-20*i,z=10+i*5;
-    g.hose([[36,y,z+12],[28,y,z-2],[18,y,z-9],[4,y,z-12],[-10,y,z-9],[-20,y,z],[-24,y,z+13],[-23,y,z+22]],
-      [13,12,11.5,11.5,11,10.5,10,6],glove,10);
-    g.ball(31,y,z-1,13,10,12,cover,9,6);
-    g.hose([[29,y,z-11],[17,y,z-18],[3,y,z-19]], [5,7,5],leather,7);
-    if(g.tier){
-      g.gusset([[0,y,z-12,11.5],[-12,y,z-9,11.4],[-21,y,z+1,11],[-24,y,z+12,10.8],[-23,y,z+20,7]],
-        [-.92,.11,-.23],1.48,leather,1.48,seam);
-      g.hose([[-29,y-6,z+10],[-34,y,z+11],[-29,y+6,z+10]],.94,piping,5);
+const holdTurn=palmBasis([0,.05,-1],[1,-.09,-.28]).multiply(palmBasis([0,1,0],[.085,.1,-1]).invert());
+const neutralize=holdTurn.clone().invert(),spin=new T.Quaternion(),vertex=new T.Vector3();
+function gloveGeometry(side,tier){
+  const poses=side<0?leftPoses:rightPoses;
+  let mesh;
+  const positions=[],normals=[],anchors=Object.create(null);
+  for(let i=0;i<poses.length;i++){
+    const [name,pose,curl=1,width,depth]=poses[i],g=new Batch(false,tier,true);
+    const {wrist}=buildGlove(g,side,pose,{curl,width,depth});
+    const a=new T.Vector3().fromArray(wrist).multiplyScalar(.001);
+    const under=pose==='support';
+    if(name==='broad')a.x*=1.09;
+    anchors[name]={index:i-1,at:a,under};
+    // All poses rotate about the anatomical joint, not the trigger origin.
+    // Offsets of their contact points are blended separately in handPose().
+    for(let j=0;j<g.p.length;j+=3){
+      vertex.fromArray(g.p,j);
+      if(name==='broad')vertex.x*=1.09;
+      vertex.sub(a);
+      if(under)vertex.applyQuaternion(neutralize);
+      vertex.toArray(g.p,j);
+      if(under)vertex.fromArray(g.n,j).applyQuaternion(neutralize).toArray(g.n,j);
     }
+    if(under)a.applyQuaternion(neutralize);
+    if(!mesh){mesh=g.bake();continue;}
+    if(mesh.attributes.position.count*3!==g.p.length||g.p.length!==g.n.length)
+      throw Error('Hand pose topology mismatch '+pose+' tier '+tier);
+    const pos=new T.Float32BufferAttribute(g.p,3),normal=new T.Float32BufferAttribute(g.n,3);
+    pos.name=normal.name=name;positions.push(pos);normals.push(normal);
   }
-  // Index through guard and thumb next to the selector.
-  g.hose([[31,-64,17],[30,-60,2],[22,-59,-14],[12,-60,-21],[3,-61,-22],[-6,-60,-20],[-12,-60,-17]],
-    [14,13,11.4,10.3,10,9,5],glove,11);
-  g.hose([[29,-82,72],[9,-70,71],[-10,-60,61],[-22,-56,48],[-27,-55,30],[-28,-54,17],[-29,-55,9]],
-    [23,21,19,15,14,12,6],glove,12);
-  g.hose([[-23,-43,47],[-31,-44,32],[-34,-47,16]],[6,8,5],leather,8);
-  g.hose([[-18,-52,63],[-29,-49,53],[-36,-48,40],[-39,-48,26]],.92,seam,5);
-  g.hose([[14,-61,87],[-7,-50,73],[-25,-45,53],[-36,-43,34],[-39,-47,16]],[6,8,9,8,5],leather,7);
-  g.hose([[13,-65,91],[-12,-51,72],[-29,-45,55],[-39,-45,33]],1.1,seam,6);
-  g.hose([[7,-78,92],[-17,-68,72],[-35,-61,52],[-40,-58,27]],2,leather,6);
-  if(g.tier){
-    g.gusset([[28,-83,73,24],[10,-71,71,22],[-8,-61,62,20],[-21,-57,49,17],[-27,-56,35,15.5]],
-      [-.48,.69,.7],1.94,leather,3.1,stitch);
-    g.gusset([[-27,-55,32,15],[-28,-54,24,13],[-29,-54,16,12.7],[-29,-55,8,6]],
-      [-.63,.71,.1],1.55,grip,1.88,seam);
-    for(let i=0;i<4;i++)g.hose([[-37-i*.8,-56,37+i*3],[-35,-48,36+i*3],[-28,-42,35+i*3]],1.17,palm,5);
-    g.seam([[11,-82,95],[-8,-73,83],[-25,-64,69],[-37,-58,57]],seam,.55,3.7);
-  }
-  sleeve(g,1,[43,-129,112],[.48,-.58,.65]);
+  mesh.userData.poses=anchors;
+  mesh.morphTargetsRelative=false;
+  mesh.morphAttributes.position=positions;mesh.morphAttributes.normal=normals;
+  mesh.computeBoundingBox();mesh.computeBoundingSphere();
+  return mesh;
 }
-
 const sets=[];
+function elbowTail(g){
+  // The visible forearm, watch, cuff and equipment are fixed in length.
+  // Only the sleeve beyond the elbow can continue out of the view frustum.
+  const p=g.attributes.position,a=new Float32Array(p.count*3);
+  for(let j=0;j<p.count;j++)a[3*j+1]=Math.max(0,p.getY(j)-.225);
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[new T.BufferAttribute(a,3)];
+  return g;
+}
 function handGeometry(tier){
   if(!sets[tier]){
-    const left=new Batch(false,tier,true),right=new Batch(false,tier,true);
-    support(left);triggerHand(right);
-    sets[tier]=[left.bake(),right.bake()];
+    const l=new Batch(false,tier,true),r=new Batch(false,tier,true);
+    sleeve(l,-1);sleeve(r,1);
+    sets[tier]=[gloveGeometry(-1,tier),gloveGeometry(1,tier),elbowTail(l.bake()),elbowTail(r.bake())];
   }
   return sets[tier];
 }
 export function hands(mat,appearance){
   dress(mat,appearance);
   const cache=handGeometry(gearTier());
-  const l=new T.Mesh(cache[0],mat),r=new T.Mesh(cache[1],mat);
-  linkTier(mat,t=>{[l.geometry,r.geometry]=handGeometry(t);});
-  l.name='Support | field watch';r.name='Trigger | grip';
-  return [l,r];
+  const left=new T.Mesh(cache[0],mat),right=new T.Mesh(cache[1],mat);
+  const foreL=new T.Mesh(cache[2],mat),foreR=new T.Mesh(cache[3],mat);
+  left.add(foreL);right.add(foreR);
+  for(const hand of [left,right]){
+    hand.userData.contact=new T.Vector3();
+    hand.userData.wrist=new T.Vector3();
+    hand.userData.elbow=new T.Vector3();
+    hand.userData.gripRotation=new T.Quaternion();
+    hand.userData.twist=0;
+    hand.frustumCulled=false;
+  }
+  linkTier(mat,t=>{
+    [left.geometry,right.geometry,foreL.geometry,foreR.geometry]=handGeometry(t);
+    // Every tier uses the same ordered pose table, so the current weights
+    // and the attached wrist survive a live graphics preset change.
+  });
+  left.name='Support | field watch';right.name='Trigger | grip';
+  foreL.name='Support forearm';foreR.name='Trigger forearm';
+  return [left,right];
+}
+function contribution(hand,name,weight){
+  if(weight<1e-7)return;
+  const pose=hand.geometry.userData.poses[name];
+  if(pose.index>=0)hand.morphTargetInfluences[pose.index]+=weight;
+  hand.userData.wrist.addScaledVector(pose.at,weight);
+  if(pose.under)hand.userData.palmTurn+=weight;
+}
+
+// contact and hand.quaternion are in weapon space. The hand origin is the
+// wrist, so the sleeve joint remains exact even while all five digits relax.
+export function handPose(hand,contact,base,target=base,weight=0,open=0,pinch=0,twist=0){
+  hand.morphTargetInfluences.fill(0);
+  const data=hand.userData;
+  data.contact.copy(contact);data.twist=twist;
+  data.wrist.set(0,0,0);data.palmTurn=0;
+  const curled=1-open;
+  contribution(hand,base,(1-weight)*(1-pinch)*curled);
+  contribution(hand,target,weight*(1-pinch)*curled);
+  contribution(hand,'open',open);
+  contribution(hand,'pinch',pinch*curled);
+  data.gripRotation.copy(hand.quaternion);
+  if(data.palmTurn>0)hand.quaternion.multiply(spin.identity().slerp(holdTurn,data.palmTurn));
+  hand.position.copy(data.wrist).applyQuaternion(hand.quaternion).add(contact);
+}
+
+// Analytic two-bone reach in camera coordinates. The wrist is constrained by
+// the object in the hand. Elbow placement is computed from shoulder distance,
+// a left/right pole and a soft reach limit so a nearly straight arm never pops.
+const wrist=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3();
+const up=new T.Vector3(),xAxis=new T.Vector3(),zAxis=new T.Vector3(),joint=new T.Vector3();
+const basisMatrix=new T.Matrix4(),invHand=new T.Quaternion(),roll=new T.Quaternion();
+const lengthAxis=new T.Vector3(0,1,0);
+export function aimForearm(root,hand,side,effort=0){
+  const cuff=hand.children[0],left=side<0;
+  wrist.copy(hand.position).applyQuaternion(root.quaternion).add(root.position);
+  joint.set(side*(left?.185:.166),-.207,.036);
+  axis.subVectors(joint,wrist);
+  const d=Math.max(.001,axis.length());
+  axis.multiplyScalar(1/d);
+  pole.set(side*(left?.62:.72),-1,.04);
+  pole.addScaledVector(axis,-pole.dot(axis));
+  if(pole.lengthSq()<.00001)pole.set(0,0,1);
+  pole.normalize();
+  const reach=Math.min(d,.556),fore=.27,upper=.312;
+  const axial=Math.max(.16,Math.min(.948,(fore*fore-upper*upper+reach*reach)/(2*fore*reach)));
+  axis.multiplyScalar(axial).addScaledVector(pole,Math.sqrt(1-axial*axial));
+  // In a close reload the hand can be below the shoulder and close to the
+  // lens. Keep the elbow outboard instead of swinging the sleeve up the screen.
+  axis.y=Math.min(-.16-.062*effort,axis.y);
+  axis.x=side*Math.max(.105,axis.x*side);
+  axis.z=Math.max(.087,axis.z);
+  axis.normalize();
+  hand.userData.elbow.copy(wrist).addScaledVector(axis,fore);
+  const below=(wrist.y-.67*wrist.z+.132)/(.67*axis.z-axis.y);
+  const aside=(-side*wrist.x-1.6*wrist.z+.143)/(side*axis.x+1.6*axis.z);
+  cuff.morphTargetInfluences[0]=Math.max(0,Math.min(3.2,(Math.min(below,aside)-.41)/.2));
+  invHand.multiplyQuaternions(root.quaternion,hand.quaternion);
+  up.set(side*.29,.87,.31).applyQuaternion(hand.userData.gripRotation).applyQuaternion(root.quaternion);
+  up.lerp(joint.set(side*.21,.83,.41),.52+effort*.13);
+  xAxis.crossVectors(axis,up).normalize();
+  zAxis.crossVectors(xAxis,axis).normalize();
+  basisMatrix.makeBasis(xAxis,axis,zAxis);
+  cuff.quaternion.setFromRotationMatrix(basisMatrix).premultiply(invHand.invert());
+  roll.setFromAxisAngle(lengthAxis,hand.userData.twist);
+  cuff.quaternion.multiply(roll);
 }

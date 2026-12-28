@@ -1,17 +1,23 @@
+import {clavicle,neck} from './op-joints.js';
 import * as T from 'three';
 import {actors,outfit} from './op-actors.js';
-import {createRig,plant} from './op-rig.js';
+import {createRig,plant,settleProne,tuckLegs} from './op-rig.js';
+import {Gait} from './op-gait.js';
 import {operatorRig,vestModel} from './op-actor-body.js';
-import {headModel} from './op-actor-heads.js';
+import {headModel,visibleFace} from './op-actor-heads.js';
+import {createFace} from './op-actor-face.js';
 import {gearTier,linkTier} from './op-quality.js';
 import {weapons,createGun} from './op-weapons.js';
 import {dress,finish as gearMaterial} from './op-finish.js';
-import {clamp,smooth} from './op-geometry.js';
+import {clamp,smooth,ramp,PI} from './op-geometry.js';
+import {toolModel} from './melee-gear.js';
+import {meleeWeapons} from './melee-data.js';
 
-const sizes=[[1,1,1],[.90,.962,.955],[1.125,1.051,1.065],[.974,1.012,.992],[.942,.981,.957],[1.044,1.026,1.04]];
-const sides=[-1,1],down=new T.Vector3(0,-1,0);
+// A common combat capsule is shared irrespective of cosmetic selection.
+const sizes=[[1,1,1],[.989,.996,.995],[1.012,1.004,1.008],[.995,1.002,.995],[.99,.998,.994],[1.006,1.002,1.006]];
+const sides=[-1,1],down=new T.Vector3(0,-1,0),axisX=new T.Vector3(1,0,0);
 const delta=new T.Vector3(),pole=new T.Vector3(),elbow=new T.Vector3(),wrist=new T.Vector3();
-const segment=new T.Vector3();
+const segment=new T.Vector3(),alongGrip=new T.Vector3();
 function align(node,a,b,length){
   segment.subVectors(b,a);
   const span=segment.length();
@@ -19,16 +25,29 @@ function align(node,a,b,length){
   node.quaternion.setFromUnitVectors(down,segment.multiplyScalar(1/Math.max(span,.001)));
   node.scale.y=span/length;
 }
-function reach(b,s,spec,pistol){
+function reach(b,s,spec,pistol,handTarget=null,handRotation=null,canSlide=false){
   const k=s<0?'L':'R';
   const upper=b['upper'+k],lower=b['lower'+k],palm=b['palm'+k];
-  if(s===1)wrist.set(.042,-.114,.102);
-  else if(pistol)wrist.set(-.056,-.115,.052);
-  else wrist.set((spec.handX??0)*.001-.066,(spec.handY??(spec.action==='pump'?-23:0))*.001-.045,spec.hand*.001+.056);
-  wrist.applyQuaternion(b.weapon.quaternion).add(b.weapon.position);
-  palm.position.copy(wrist);palm.quaternion.copy(b.weapon.quaternion);
+  if(handTarget)wrist.copy(handTarget);
+  else{
+    if(s===1)wrist.set(.042,-.114,.102);
+    else if(pistol)wrist.set(-.056,-.115,.052);
+    else wrist.set((spec.handX??0)*.001-.066,(spec.handY??(spec.action==='pump'?-23:0))*.001-.045,spec.hand*.001+.056);
+    wrist.applyQuaternion(b.weapon.quaternion).add(b.weapon.position);
+  }
   const shoulder=upper.position;
   delta.subVectors(wrist,shoulder);
+  if(canSlide&&s<0&&!pistol&&delta.lengthSq()>.592**2){
+    // Slide the support hand back along a long fore-end before solving the
+    // elbow. The trigger hand and direction of the weapon remain fixed.
+    alongGrip.set(0,0,1).applyQuaternion(b.weapon.quaternion);
+    const span=-delta.dot(alongGrip),extra=delta.lengthSq()-.592**2;
+    const travel=Math.min(-spec.hand*.001-.084,span-Math.sqrt(Math.max(0,span*span-extra)));
+    if(travel>0){
+      wrist.addScaledVector(alongGrip,travel);delta.subVectors(wrist,shoulder);
+    }
+  }
+  palm.position.copy(wrist);palm.quaternion.copy(handRotation||b.weapon.quaternion);
   const d=Math.max(.016,delta.length());
   delta.multiplyScalar(1/d);
   const u=.318,v=.282;
@@ -37,13 +56,46 @@ function reach(b,s,spec,pistol){
   pole.set(s*.42,-1,.58);
   pole.addScaledVector(delta,-pole.dot(delta)).normalize();
   elbow.copy(shoulder).addScaledVector(delta,along).addScaledVector(pole,offset);
+  const flat=ramp(.52,1,-b.hip.rotation.x/1.383);
+  if(flat>0){
+    const pitch=b.hip.rotation.x+b.body.rotation.x;
+    const h=b.hip.position.y+.042*Math.cos(b.hip.rotation.x)+elbow.y*Math.cos(pitch)-elbow.z*Math.sin(pitch);
+    const support=Math.max(.107,h+(.133-h)*flat);
+    elbow.z+=(h-support)/Math.min(-.2,Math.sin(pitch));
+  }
   align(upper,shoulder,elbow,u);align(lower,elbow,wrist,v);
 }
-export function createOperator(scene,appearance={},weaponId=0,skin=0){
+export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null){
   const a=outfit(appearance),tier=gearTier();
   const rig=createRig(scene,operatorRig(a.actor,tier));
   const {root,mesh,bones:b,mat}=rig;
+  // Collapse the CC0 cervical chain into the head attachment. Shoulders
+  // follow clavicle arcs before the two-bone arm solve, so grips stay locked.
+  const bodyBind=b.body.position.clone(),headBind=b.head.position.clone(),shoulderBind=[b.upperL.position.clone(),b.upperR.position.clone()];
+  const jointDelta=new T.Vector3(),jointEuler=new T.Euler();
+  function upperPose(breath,hit,shoot,wave){
+    const rot=b.head.rotation;
+    b.head.position.copy(headBind);
+    for(let i=0;i<neck.length;i++){
+      const link=neck[i],f=(i+1)*.18;
+      jointEuler.set(f*rot.x,f*rot.y,f*rot.z);
+      jointDelta.fromArray(link).applyEuler(jointEuler);
+      b.head.position.x+=jointDelta.x-link[0];
+      b.head.position.y+=jointDelta.y-link[1];
+      b.head.position.z+=jointDelta.z-link[2];
+    }
+    for(let i=0;i<2;i++){
+      const s=sides[i],upper=i?b.upperR:b.upperL;
+      const lift=.045*breath+.07*hit+.069*shoot*(i?1:.4);
+      const forward=.094*(1-display)+.045*s*wave-.12*shoot+.047*s*rot.y;
+      jointEuler.set(0,s*forward,s*lift);
+      jointDelta.set(s*clavicle[0],clavicle[1],clavicle[2]).applyEuler(jointEuler);
+      upper.position.copy(shoulderBind[i]).add(jointDelta);
+      upper.position.x-=s*clavicle[0];upper.position.y-=clavicle[1];upper.position.z-=clavicle[2];
+    }
+  }
   mesh.scale.set(...sizes[a.actor]);
+  const gait=new Gait(root,b,mesh.scale,a.actor*2.39);
   mesh.boundingSphere.radius=2.06;
   root.name=actors[a.actor];root.userData.appearance=a;
   dress(mat,a);
@@ -52,6 +104,8 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0){
   let head=headModel(a.actor,a.head,tier);
   const face=new T.Mesh(head.geometry,equipment);
   face.name='Headgear';b.head.add(face);face.receiveShadow=true;
+  const exposed=visibleFace(a.actor,a.head)?createFace(a.actor):null;
+  if(exposed)b.head.add(exposed);
   const armour=a.vest?new T.Mesh(vestModel(a.vest,tier),equipment):null;
   if(armour){armour.name='Plate carrier';armour.receiveShadow=true;b.body.add(armour);}
   linkTier(mat,t=>{
@@ -60,47 +114,175 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0){
     face.geometry=next.geometry;head.release();head=next;
     if(armour)armour.geometry=vestModel(a.vest,t);
   });
-  let gun,spec,finish,phase=0,t=0,display=0;
-  function setWeapon(index,skinId=0){
+  let gun,spec,finish,partKey,phase=0,t=0,display=0,melee=-1,tool,second;
+  const handTarget=new T.Vector3(),handRotation=new T.Quaternion(),rotation=new T.Euler();
+  const before=new T.Vector3(),after=new T.Vector3(),shift=new T.Vector3();
+  const parentInverse=new T.Quaternion(),aim=new T.Quaternion();
+  function headCentre(out){
+    return out.set(0,.127,-.018).applyQuaternion(b.head.quaternion).add(b.head.position);
+  }
+  // Work in the hip's frame so the leg IK and boot contacts are untouched.
+  // Rotate the spine and counter-rotate the neck. Solve the residual at the
+  // belt so every body size reaches the same authoritative 39 cm offset.
+  function combatPose(lean,pitch,pistol,shoot){
+    const body=b.body,head=b.head,gunBone=b.weapon;
+    parentInverse.copy(b.hip.quaternion).invert();
+    if(lean){
+      headCentre(before).applyQuaternion(body.quaternion);
+      body.rotation.z-=.55*lean;
+      head.rotation.z+=.31*lean;
+      headCentre(after).applyQuaternion(body.quaternion);
+      shift.set(.39*lean/mesh.scale.x,-.09*Math.abs(lean)/mesh.scale.y,0).applyQuaternion(parentInverse);
+      body.position.add(shift.add(before).sub(after));
+    }
+    if(melee>=0)return;
+    parentInverse.premultiply(aim.copy(body.quaternion).invert());
+    const angle=Math.atan2(Math.sin(pitch)/mesh.scale.y,Math.cos(pitch)/mesh.scale.z);
+    // Keep the bore on the aim ray even while the parent torso rolls.
+    // Both wrists are subsequently solved from this transformed mount.
+    aim.setFromEuler(rotation.set(angle,0,-.139*lean,'YXZ'));
+    gunBone.quaternion.multiplyQuaternions(parentInverse,aim);
+    const distance=pistol?.382-.128*ramp(.32,1.42,pitch):.247;
+    shift.set(pistol?.041:.088,pistol?-.244:-.195,-distance-(a.vest>=3?.035:0)+.027*shoot);
+    shift.applyAxisAngle(axisX,pitch*.54).applyQuaternion(parentInverse);
+    gunBone.position.copy(headCentre(before)).add(shift);
+  }
+  function setWeapon(index,skinId=0,attachments=null){
     const next=weapons[index]||weapons[0];
-    if(next===spec&&skinId===finish)return;
+    const key=Array.isArray(attachments)?attachments.join(','):JSON.stringify(attachments);
+    if(next===spec&&skinId===finish&&partKey===key)return;
     gun?.userData.dispose?.();
-    spec=next;finish=skinId;gun=createGun(spec.id,skinId);
+    spec=next;finish=skinId;partKey=key;gun=createGun(spec.id,skinId,attachments);
     b.weapon.add(gun);
+    gun.visible=melee<0;
     root.userData.weapon=spec.id;
+  }
+  function setMelee(id=-1){
+    const next=Number.isInteger(id)&&meleeWeapons[id]?id:-1;
+    if(next===melee)return;
+    tool?.userData.dispose();second?.userData.dispose();tool=second=null;
+    melee=next;root.userData.melee=melee;
+    gun.visible=melee<0;
+    if(melee>0){tool=toolModel(melee);b.weapon.add(tool);}
+    if(melee===7){
+      second=toolModel(7);
+      b.palmL.add(second);
+      second.position.set(.042,0,-.052);
+    }
+  }
+  function actionPose(state,prone,climb,tuck,wave,breath){
+    const m=meleeWeapons[melee];
+    const p=clamp(state.meleeProgress||0),heavy=!!state.meleeHeavy;
+    const contact=m?(heavy?m.heavyImpact:m.impact):.5;
+    const strike=ramp(contact*.47,contact,p)*(1-ramp(contact+.02,.909,p));
+    const wind=ramp(0,contact*.51,p)*(1-ramp(contact*.51,contact,p));
+    const fists=melee===0||melee===7;
+    const long=melee===5||melee===9;
+    const punchSide=state.meleeSide||1;
+    const knuckle=fists&&punchSide===-1?0:strike;
+    if(melee>=0){
+      const pitch=fists?.08:long?-.65:-.452;
+      b.weapon.position.set((fists?.163:.214)+.11*wind-(fists?.092:.232)*knuckle+.019*wave,
+        (fists?.392:.263)+.084*wind+.035*strike+.006*breath,
+        (fists?-.343:-.391)+.101*wind-.175*knuckle);
+      b.weapon.rotation.set(pitch+.49*wind-(fists?.12:.94)*strike,
+        .38-.35*wind+.36*strike,.145-.51*wind+.44*strike,'YXZ');
+      if(prone){
+        b.weapon.position.y+=.439*prone;b.weapon.position.z+=.343*prone;
+        b.weapon.rotation.x+=1.287*prone;
+      }
+    }
+    gun.visible=melee<0&&tuck<.044;
+    if(tool)tool.visible=tuck<.044;
+    if(second)second.visible=tuck<.044;
+    for(const s of sides){
+      if(tuck>.044){
+        const bend=ramp(.125,.681,climb);
+        handTarget.set(s*.195,.515-.427*bend,-.446+.107*bend);
+        handRotation.setFromEuler(rotation.set(-.47+.35*bend,s*.09,s*.31));
+      }else if(melee<0){
+        reach(b,s,spec,spec.proto===5,null,null,Number.isFinite(state.lean)&&!prone&&!climb);continue;
+      }else if(s===1||long){
+        if(s===1)handTarget.set(.021,-.008,.077);
+        else handTarget.set(-.067,.087,.066);
+        handTarget.applyQuaternion(b.weapon.quaternion).add(b.weapon.position);
+        handRotation.copy(b.weapon.quaternion);
+      }else{
+        const jab=fists&&punchSide===-1?strike:0;
+        handTarget.set(-.196+.052*jab,.383+.022*strike+.422*prone,-.336-.183*jab+.312*prone);
+        handRotation.setFromEuler(rotation.set(-.225+1.27*prone,-.46,.17+.18*jab));
+      }
+      reach(b,s,spec,false,handTarget,handRotation);
+    }
   }
   function update(dt,state={}){
     t=state.time??(t+dt);
-    const speed=clamp(state.speed||0),shoot=clamp(state.shoot||0),hit=clamp(state.hit||0);
+    const shoot=clamp(state.shoot||0),hit=clamp(state.hit||0);
     const fall=smooth(state.death||0),crouch=clamp(state.crouch||0),pitch=state.aimPitch||0;
+    const prone=clamp(state.prone||0)*(1-fall),climb=clamp(state.climb||0);
+    const tuck=ramp(0,.17,climb)*(1-ramp(.766,1,climb));
     const show=state.display?1:0;
-    display=dt<=0?show:display+(show-display)*(1-Math.exp(-dt*12));
-    phase+=dt*(5.3+6.21*speed);
-    const breath=Math.sin(t*1.91+a.actor*.54),wave=Math.sin(phase)*speed;
-    const height=.945+.004*breath-.017*speed*(1+Math.cos(phase*2))-.305*crouch;
-    b.hip.position.set(.014*Math.cos(phase)*speed,height*(1-fall)+.22*fall,.092*fall);
-    b.hip.rotation.y=.067*wave-.075*display;
-    b.body.rotation.set(-.054-.087*crouch+.004*breath+.124*hit+1.72*fall,.068*display+.03*wave,-.021*wave);
-    b.head.rotation.set(.054+.4*pitch-.046*display+.008*breath,.056*Math.sin(t*.81)+.02*display,.032*breath-.15*hit);
-    for(const s of sides){
+    const replicated=!show&&Number.isFinite(state.lean);
+    const onFoot=replicated&&!prone&&!climb&&!fall;
+    // Remote replicas interpolate between snapshots. Drive the cycle with
+    // the rendered trajectory rather than the last packet's speed scalar.
+    const walking=gait.sample(dt,state,!onFoot);
+    const speed=onFoot?(walking?gait.weight:0):clamp(state.speed||0);
+    display=dt<=0||replicated?show:display+(show-display)*(1-Math.exp(-dt*12));
+    exposed?.userData.animateFace(t,display,hit);
+    if(!onFoot)phase+=dt*(5.3+6.21*speed);
+    const breath=Math.sin(t*1.91+a.actor*.54),wave=(walking?gait.wave:Math.sin(phase))*speed;
+    const scan=Math.sin(t*.68+a.actor*.41)*display;
+    const pivot=Math.sin(t*.53)*display;
+    const side=walking?gait.strafe*speed:clamp(Math.abs(state.strafe||0))*Math.sign(state.strafe||0);
+    const planted=1-speed*.86;
+    const stance=replicated?crouch*(1-prone)*(1-tuck)*(1-fall):0;
+    const back=.169*stance;
+    const bob=walking?.034*speed*gait.sway*gait.sway+.017*gait.run*speed:.017*speed*(1+Math.cos(phase*2));
+    const height=.945+.004*breath-bob-.305*crouch-.247*stance;
+    b.hip.position.set(.023*(walking?gait.sway:Math.cos(phase))*speed+.009*pivot*planted,height*(1-fall)+.22*fall,.092*fall+back);
+    b.hip.rotation.set(0,.078*wave*(walking?gait.fwd:1)-.075*display,0);
+    b.body.position.copy(bodyBind);
+    b.body.rotation.set(-.054-.087*crouch-.283*stance-.067*speed+.009*breath+.124*hit+1.72*fall,.068*display-.061*wave+.026*pivot,-.038*wave-.078*side);
+    b.head.rotation.set(.054+.4*pitch+.042*speed-.064*display+.012*breath+.324*stance,.088*scan-.015*display+.026*wave,.021*breath-.15*hit+.069*side);
+    if(walking)gait.pose(.187+.055*crouch,.134);
+    else for(const s of sides){
       const stride=s*Math.sin(phase)*speed;
-      const f=-s*.121*(1-speed)+.296*stride+.81*fall;
+      const f=-s*.134*(1-speed)+.296*stride*(1-.68*Math.abs(side))+.81*fall+back;
       const lift=Math.max(0,s*Math.cos(phase))*speed;
-      plant(b,s,b.hip.position.y,f,s*(.068+.055*crouch+.066*fall),.127*lift+.015*fall,.74*fall-.17*lift);
+      b[s<0?'shinL':'shinR'].rotation.z=0;
+      plant(b,s,b.hip.position.y,f,s*(.083+.055*crouch+.066*fall)+side*stride*.219-.009*pivot*planted,.127*lift+.015*fall,.74*fall-.17*lift);
     }
+    settleProne(b,prone,state.crawlCycle??phase,speed);
+    tuckLegs(b,climb,state.vault||0);
+    if(prone>0){
+      b.body.rotation.x+=(.062-b.body.rotation.x)*prone;
+      b.head.rotation.x+=(1.142+.27*pitch-b.head.rotation.x)*prone;
+    }
+    b.body.rotation.x-=.44*tuck;
+    b.head.rotation.x+=.28*tuck;
     const pistol=spec.proto===5;
     const stop=pistol?.44:.302;
     b.weapon.position.set((pistol?.044:.117)-(pistol?.019:.057)*display,
-      .428-(pistol?.029:.119)*display+.004*breath-.018*speed-.022*hit,
+      .428-(pistol?.029:.119)*display+.006*breath-.018*speed-.022*hit+.009*Math.cos(phase*2)*speed,
       -stop-(a.vest>=3?.044:0)+.029*shoot+.006*wave-.009*display);
-    b.weapon.rotation.set(.054+pitch*(1-display)-display*(pistol?.55:.345)+.062*shoot-.014*wave,
-      .038+display*(pistol?.75:.923),-.062*display-.03*wave,'YXZ');
-    for(const s of sides)reach(b,s,spec,pistol);
+    b.weapon.rotation.set(.054+pitch*(1-display)-display*(pistol?.55:.345)+.062*shoot-.014*wave+.04*speed+.011*breath,
+      .038+display*(pistol?.75:.923)+.031*pivot+.044*wave,-.062*display-.03*wave-.037*breath,'YXZ');
+    if(prone){
+      b.weapon.position.lerp(handTarget.set(.127,pistol?.846:.704,-.004),prone);
+      b.weapon.rotation.x+=(1.319+.31*pitch-b.weapon.rotation.x)*prone;
+      b.weapon.rotation.y+=(.056-b.weapon.rotation.y)*prone;
+      b.weapon.rotation.z*=1-prone;
+    }
+    upperPose(breath,hit,shoot,wave);
+    if(replicated&&!prone&&!climb&&!fall)combatPose(Math.max(-1,Math.min(1,state.lean)),pitch,pistol,shoot);
+    actionPose(state,prone,climb,tuck,wave,breath);
     mat.userData.gear.gearHit.value=hit*.51;
     equipment.userData.gear.gearHit.value=hit*.51;
   }
-  setWeapon(weaponId,skin);update(0,{display:true});
-  return {root,update,setWeapon,getMuzzle(){
-    return b.weapon.localToWorld(new T.Vector3(0,(spec.muzzleY??0)*.001,spec.muzzle*.001));
-  },dispose(){gun?.userData.dispose?.();head.release();equipment.dispose();rig.dispose();}};
+  setWeapon(weaponId,skin,parts);update(0,{display:true});
+  return {root,update,setWeapon,setMelee,getMuzzle(out=new T.Vector3()){
+    if(melee>=0)return b.weapon.localToWorld(out.set(0,meleeWeapons[melee].reach,0));
+    return b.weapon.localToWorld(out.set(0,(spec.muzzleY??0)*.001,(gun?.userData.muzzle??spec.muzzle)*.001));
+  },dispose(){gun?.userData.dispose?.();tool?.userData.dispose();second?.userData.dispose();head.release();exposed?.material.dispose();equipment.dispose();rig.dispose();}};
 }

@@ -25,7 +25,7 @@ try{
  await click('settings');await click('hints',0);await click('showFps',0);await click('close');
  await click('family',6);await click('weapon',21);await click('trial');await p.waitForFunction(()=>dev.g&&!dev.loading,null,{timeout:75000});
  assert.deepEqual(await run(()=>[dev.g.mode,dev.g.index,dev.p.primary,dev.p.secondary,dev.p.mode]),[3,21,22,7,0]);
- await p.keyboard.press('KeyB');await locator('trainGun',20).waitFor();
+ await p.keyboard.press('F2');await locator('trainGun',20).waitFor();
  assert.equal(await p.locator('[data-act=trainGun]').count(),weapons.length);await wait(300);await shot('locker');
  await click('trainGun',20);await wait(400);
  assert.equal(await run(()=>dev.g.index),20);
@@ -39,7 +39,7 @@ try{
   await shot('hip-'+i);
   await run(()=>{inp.aim=true;step(34)});
   if(w.base===2){
-   const result=await run(()=>{const f=g.camera.fov;inp.down.add('ShiftLeft');inp.once.add('KeyZ');step(17);const out=[g.camera.fov>f,g.steady];inp.down.clear();inp.once.add('KeyZ');step(19);return out});
+   const result=await run(()=>{const f=g.camera.fov;inp.down.add('ShiftLeft');inp.once.add('KeyY');step(17);const out=[g.camera.fov>f,g.steady];inp.down.clear();inp.once.add('KeyY');step(19);return out});
    assert.deepEqual(result,[true,true])
   }
   if([7,14,17,20,22,23,26,27,28].includes(i))await shot('optic-'+i);
@@ -54,6 +54,6 @@ try{
   const after=await run(()=>{step(Math.round(g.gun.reload*30)+5);return g.ammo.ammo});
   assert.equal(after,w.mag);assert.equal(errs.length,0);console.log(i,w.name,shotInfo.shots)
  }
- await run(()=>{dev.frozen=false});await p.keyboard.press('KeyB');await wait(310);await p.keyboard.press('KeyB');await wait(330);assert.equal(await run(()=>dev.paused),false);
- assert.deepEqual(errs,[]);console.log('Live range: all 42 guns and catalog controls verified')
+ await run(()=>{dev.frozen=false});await p.keyboard.press('F2');await wait(310);await p.keyboard.press('F2');await wait(330);assert.equal(await run(()=>dev.paused),false);
+ assert.deepEqual(errs,[]);console.log('Live range: all 164 guns and catalog controls verified')
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

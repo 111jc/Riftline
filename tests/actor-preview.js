@@ -28,7 +28,8 @@ async function one(mode,id,w,h){
   const team=mode==='foes';
   const fp=mode==='uniform';
   const body=id%6;
-  const appearance=mode==='angles'?{actor:3,suit:4,vest:2,head:2}:
+  const portrait=['faces','profiles','caps','blink','eyes'].includes(mode);
+  const appearance=portrait?{actor:id,suit:body,head:mode==='caps'?1:7,vest:2}:mode==='angles'?{actor:3,suit:4,vest:2,head:2}:
     mode==='vests'?{actor:0,suit:6,vest:id%5,head:id+1}:
     mode==='custom'?{actor:1,suit:id,head:id+1,vest:id%5}:
     {actor:body,head:0,...defaults[body]};
@@ -41,17 +42,21 @@ async function one(mode,id,w,h){
     s.add(floor,shadow);
     subject=undead?createZombie(s,id%3):team?createEnemy(s,id%3,id>=3?1:0):
       createOperator(s,appearance,mode==='angles'?0:[0,21,28,12,20,25][body],0);
-    const yaw=mode==='angles'?[0,.99,1.6,2.31,Math.PI,-1.55][id]:
+    const yaw=mode==='profiles'?1.01:mode==='faces'?0:mode==='angles'?[0,.99,1.6,2.31,Math.PI,-1.55][id]:
       mode==='rot'?(id<3?-1.22:2.48):mode==='walker'?-.8:mode==='motion'?.92:-.31;
     subject.root.rotation.y=yaw;
     const attack=mode==='motion'?(id<3?.28:.61):mode==='maw'?.39:0;
-    const state={time:1.4,speed:mode==='walker'||mode==='combat'?1:0,shoot:0,display:mode!=='combat',attack};
+    const state={time:mode==='blink'?3.37+id*.23-id*.67-.097:1.4,speed:mode==='walker'||mode==='combat'?1:0,shoot:0,display:mode!=='combat',attack};
     subject.update(0,state);
     for(let i=0;i<9;i++)subject.update(1/60,state);
     const tall=id%3===2&&undead,zoom=mode==='helmets'||mode==='maw';
     const height=zoom?(tall?1.92:undead?(id%3===1?1.27:1.45):1.585):tall?1.12:.94;
     cam.position.set(0,zoom?height+.061:1.12,zoom?(undead?-1.56:-1.025):tall?-4.03:-3.34);
     cam.lookAt(0,height,zoom?-.084:0);
+    if(portrait){
+      const focus=subject.root.getObjectByName('Face').localToWorld(new T.Vector3(0,.119,-.015));
+      cam.position.copy(focus).add(new T.Vector3(0,.015,-.585));cam.lookAt(focus);
+    }
   }
   const mat=subject.root.getObjectByProperty('isMesh',true)?.material;
   if(id===0&&mat?.userData?.gear){

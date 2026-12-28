@@ -1,15 +1,30 @@
-import {localPair,Session,decode,protocol,socketTransport} from '../src/session.js';
-import {Vector3} from 'three';
+import {localPair,Session,socketTransport,intent} from '../src/session.js';
+import {fromClient,fromServer,pack,validInput} from '../src/net/protocol.js';
 import assert from 'node:assert/strict';
-const world={time:12,mode:4,map:4,index:1,yaw:.15,pitch:.1,armor:100,hp:80,field:{revision:4},pos:new Vector3(3.2,0,6),director:{wave:0,points:[0,2],actors:[{id:0,team:1,variant:2,hp:103,pos:new Vector3(7,1,2),yaw:-.7}]},fleet:{cars:[]}};
-const local=new Session(world),other=new Session(world);
 const [one,two]=localPair(),a=[],b=[];
-local.listen(m=>a.push(m));other.listen(m=>b.push(m));local.connect(one,'server',true);other.connect(two,'client');
-const input={key:k=>k==='KeyW',tap:k=>k==='KeyG',trigger:true,aim:true,wheel:0,dx:5,dy:2};
-other.advance(.02,input);local.advance(.02,input);assert.equal(b.at(-1).type,'snapshot');assert.equal(b.at(-1).payload.actors[0].hp,103);assert.equal(a.at(-1).type,'input');assert.equal(a.at(-1).payload.keys,1);
-const last=a.length;
-two.send(JSON.stringify(a.at(-1)));two.send('{}');two.send('not-json');assert.equal(a.length,last);assert(!decode(JSON.stringify({v:protocol,seq:12,peer:'bad',type:'input',payload:{}})));
+const session=new Session();
+two.listen(data=>a.push(fromClient(data)));session.listen(m=>b.push(m));
+const welcome={id:'p1',team:1,map:4,mode:4,hz:30};
+const body={...welcome,pos:[0,1,56],hp:80,yaw:0,pitch:0,weapon:1};
+const snapshot={map:4,mode:4,tick:5,t:.2,points:[0,1],actors:[{...body,id:'p2',team:0}],player:body,scoreboard:[]};
+const input={key:k=>k==='KeyW',tap:k=>k==='KeyG',fire:true,aim:true,wheel:0,dx:5,dy:2};
+session.connect(one,'A'.repeat(32),{primary:1,secondary:5,actor:0});
+assert.equal(a[0].type,'join');
+assert.equal(session.push(input,0,0),false);
+two.send(pack('welcome',0,welcome));two.send(pack('snapshot',1,snapshot));
+assert.equal(b[1].payload.actors[0].hp,80);
+assert(session.push(input,717,.12));assert.equal(a[1].type,'ready');assert.equal(a[2].type,'input');assert.equal(a[2].payload.keys,1);
+assert.ok(Math.abs(a[2].payload.yaw)<=Math.PI+.00001);
+two.send(pack('snapshot',1,snapshot));two.send(pack('snapshot',2,snapshot));
+two.send(pack('snapshot',2,{...snapshot,tick:8,player:{...body,id:'p3'}}));
+two.send('{}');two.send('not-json');assert.equal(b.length,2);
+for(const key of ['hp','armor','pos','tick','dt','damage','score','kills','peer']){
+ assert(!validInput({...intent(input,0,0),[key]:1}));
+}
+assert.equal(fromClient(pack('snapshot',1,snapshot)),null);
+assert.equal(fromServer(pack('input',1,intent(input,0,0))),null);
 const fake={readyState:1,bufferedAmount:0,send(){this.sent=true},close(){}};
-const socket=socketTransport(fake);socket.send('hi');assert(fake.sent);fake.bufferedAmount=300000;assert(!socket.send('hi'));
-other.close();assert.equal(a.at(-1).type,'leave');local.close();
-console.log('Protocol 2: two local peers, input, snapshot, deduplication, malformed packet and backpressure passed')
+const socket=socketTransport(fake);assert(socket.send('hi'));assert(fake.sent);
+fake.bufferedAmount=300000;assert(!socket.send('hi'));
+session.close();assert.equal(a.at(-1).type,'leave');two.close();
+console.log('Version 3 session: role separation, sequence, binding, input schema and backpressure passed');

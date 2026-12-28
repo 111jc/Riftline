@@ -1,3 +1,6 @@
+import {streetScans} from './field-scans.js';
+import {city} from './field-city.js';
+import {jungle} from './field-jungle.js';
 import {Group} from 'three';
 import {FIELD_LAYOUT} from './field-layout.js';
 import {createMeshBuilder,randomSequence} from './field-mesh.js';
@@ -26,7 +29,7 @@ export function createField(scene,id=0,fx=()=>{},quality=1) {
   id=layout.theme==='port'?1:0;
   root.name=layout.name;scene.add(root);
   const surfaces=makeSurfaces(id,zone);
-  const physics=buildPhysics(layout.bound,(x,z)=>terrainAt(zone,x,z));
+  const physics=buildPhysics(layout.bound,(x,z)=>terrainAt(zone,x,z),zone===6?.04:-1.25);
   const g=createMeshBuilder(surfaces.atlas.rects);
   const ctx={id,zone,surfaces,layout,physics,g,root,rng:randomSequence(6482+zone),interior:[],animate:[],paths:[]};
   ctx.detailInfo={buildings:[],crates:[],barriers:[],containers:[],gantries:[]};
@@ -42,12 +45,15 @@ export function createField(scene,id=0,fx=()=>{},quality=1) {
     if(zone===3)amberFort(ctx);
     if(zone===4)drydock(ctx);
     if(zone===5)forge(ctx);
+    if(zone===6)jungle(ctx);
+    if(zone===7)city(ctx);
     markSites(ctx);horizon(ctx);
   }
+  streetScans(ctx);
   const mask=makeGround(root,id,surfaces,physics.boxes,ctx.interior,zone);
   if(id)ctx.animate.push(makeOcean(root,surfaces.bank,surfaces.detail,layout.bound+1.8));
   g.finish(root,surfaces.materials);
-  const fracture=createDestruction(root,physics,fx,surfaces.atlas);
+  const fracture=createDestruction(root,physics,fx,surfaces.atlas,surfaces.bank.sandy_gravel_02);
   const layers=createLayers(ctx,surfaces);
   layers.setQuality(quality);
   let disposed=false;
@@ -55,9 +61,17 @@ export function createField(scene,id=0,fx=()=>{},quality=1) {
     ...layout,root,boxes:physics.boxes,ray:physics.ray,paths:ctx.paths,
     get ready(){return layers.ready;},
     get quality(){return layers.quality;},
-    setQuality:layers.setQuality,
-    move:physics.move,floor:physics.floor,ceiling:physics.ceiling,
+    setQuality(q){
+      const before=layers.quality;
+      const ready=layers.setQuality(q);
+      if(before!==layers.quality)fracture.refresh();
+      return ready;
+    },
+    move:physics.move,floor:physics.floor,ceiling:physics.ceiling,queryXZ:physics.queryXZ,
     damage:fracture.damage,blast:fracture.blast,
+    setDestruction:fracture.setDestruction,saveDamage:fracture.saveDamage,loadDamage:fracture.loadDamage,
+    flushDamage:fracture.flush,
+    get destruction(){return fracture.config;},
     get revision(){return fracture.revision;},
     update(dt,t){
       fracture.update(dt);
@@ -67,7 +81,7 @@ export function createField(scene,id=0,fx=()=>{},quality=1) {
       if(disposed)return;
       disposed=true;
       scene.remove(root);
-      layers.dispose();
+      layers.dispose();fracture.dispose();
       const materials=new Set(Object.values(surfaces.materials));
       root.traverse(o=>{
         o.geometry?.dispose();

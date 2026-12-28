@@ -43,7 +43,7 @@ export class Outbreak{
   }
   d.spawn(unit,spot);
   const id=unit.variant;
-  unit.hp=unit.maxHp=Math.round(([65,49,435][id]+w*[8,5,55][id])*(.88+g.level*.11));
+  unit.hp=unit.maxHp=Math.round(([65,49,435][id]+w*[8,5,55][id])*(.88+g.level*.11)*g.rules.enemyHP);
   unit.armor=unit.maxArmor=id===2?Math.round(.37*unit.hp):0;
   unit.fleshMax=unit.hp-unit.armor;unit.prevHp=unit.hp;
   unit.fire=.34;unit.struck=false;unit.attack=0;unit.spot=.9;unit.noMove=0;
@@ -62,7 +62,7 @@ export class Outbreak{
   const g=this.g,d=this.d;
   if(d.wave===maxWave){g.finish(true,'最后一波已清除，封锁线安全');return}
   this.active=false;this.next=g.time+8;this.picked=false;
-  g.hp=100;g.armor=g.maxArmor;g.grenades=g.maxGrenades;g.charges=g.maxCharges;g.meds=g.maxMeds+this.upgrades[2];
+  g.hp=g.maxHp;g.armor=g.maxArmor;g.grenades=g.maxGrenades;g.charges=g.maxCharges;g.meds=g.maxMeds+this.upgrades[2];
   g.inventory.forEach((a,i)=>{a.stock=g.reserve(g.tuned[i]);a.ammo=g.tuned[i].mag});
   g.msg('第 '+d.wave+' 波完成  ·  补给已送达');g.audio.play('deploy')
  }
@@ -84,8 +84,9 @@ export class Outbreak{
    ray.subVectors(target,eye);const distance=ray.length();ray.normalize();
    closest=Math.min(closest,distance);
    if(e.clock<=0){
-    e.los=!g.field.ray(eye,ray,distance-.21);e.clock=.13;
+    e.los=!g.smoke.blocks(eye,target)&&!g.field.ray(eye,ray,distance-.21);e.clock=.13;
    }
+   if(e.los&&g.smoke.fields.length&&g.smoke.blocks(eye,target))e.los=false;
    velocity.set(ray.x,0,ray.z).normalize();
    const reach=boss?2.55:1.65;
    if(e.attack>0){

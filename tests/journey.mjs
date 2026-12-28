@@ -51,7 +51,7 @@ try{
       const d=v.length();
       if(d<nearest&&g.trace(g.camera.position,v.clone().normalize(),d+1)?.target===e){nearest=d;focus=v}
      }
-     if(g.hp<48&&!g.heal&&g.meds&&!focus)inp.once.add('KeyH');
+     if(g.hp<48&&!g.heal&&g.meds&&!focus)inp.once.add('KeyG');
      if(focus){
       inp.down.clear();inp.aim=true;
       g.yaw=Math.atan2(-focus.x,-focus.z);g.pitch=Math.atan2(focus.y,Math.hypot(focus.x,focus.z));

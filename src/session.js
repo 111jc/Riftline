@@ -1,28 +1,20 @@
-// Versioned network boundary. The offline game owns the simulation.
-// A connected transport can exchange input and authoritative snapshots;
-// incoming messages never mutate game state directly.
-export const protocol=2;
-const states=['join','input','snapshot','leave','ack'];
-const keys=['KeyW','KeyS','KeyA','KeyD','ShiftLeft','Space','KeyC','KeyQ','KeyE','KeyR','KeyG','KeyF','KeyT','KeyX','KeyH','KeyZ','KeyV','Digit1','Digit2','ArrowLeft','ArrowRight','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','KeyY','KeyJ','KeyK','KeyL','KeyB'];
-const coords=p=>[p.x,p.y,p.z].map(v=>Math.round(v*1000)/1000);
-const bits=(input,f)=>keys.reduce((n,key,j)=>input[f](key)?n|(1<<j):n,0);
-const quant=n=>Math.round(n*10000)/10000;
-export function decode(packet){
- if(typeof packet!=='string'||packet.length>65536)return null;
- let m;
- try{m=JSON.parse(packet)}catch{return null}
- if(!m||m.v!==protocol||!states.includes(m.type)||!Number.isSafeInteger(m.seq)||m.seq<0||typeof m.peer!=='string'||!/^[\w.-]{1,40}$/.test(m.peer)||!m.payload)return null;
- const p=m.payload;
- if(m.type==='input'&&(!Number.isInteger(p.keys)||!Number.isInteger(p.tap)||![p.yaw,p.pitch].every(Number.isFinite)))return null;
- if(m.type==='snapshot'&&(!Array.isArray(p.actors)||p.actors.length>128||!Number.isFinite(p.t)))return null;
- return m;
-}
+// One room connection. A local game never opens one. The game only passes
+// a socket here after the user enters a separately started hosted session.
+import {encodeKeys,encodeExtra} from './input-bits.js';
+import {fromServer,pack} from './net/protocol.js';
+export {protocol} from './net/protocol.js';
 export function socketTransport(socket){
  return {
-  send(packet){if(socket.readyState!==1||socket.bufferedAmount>262144)return false;socket.send(packet);return true},
-  listen(handle){const fn=e=>handle(e.data);socket.addEventListener('message',fn);return ()=>socket.removeEventListener('message',fn)},
+  send(packet){
+   if(socket.readyState!==1||socket.bufferedAmount>65536)return false;
+   try{socket.send(packet);return true}catch{return false}
+  },
+  listen(handle){
+   const fn=e=>handle(e.data);socket.addEventListener('message',fn);
+   return ()=>socket.removeEventListener('message',fn)
+  },
   close(){socket.close()}
- };
+ }
 }
 export function localPair(){
  const listeners=[new Set(),new Set()];
@@ -32,42 +24,82 @@ export function localPair(){
   close(){listeners[i].clear()}
  }))
 }
+const quant=v=>Math.round(v*1e5)/1e5;
+export function intent(input,yaw,pitch){
+ return {keys:encodeKeys(input,'key'),tap:encodeKeys(input,'tap'),extraKeys:encodeExtra(input,'key'),extraTap:encodeExtra(input,'tap'),
+  yaw:quant(Math.atan2(Math.sin(yaw),Math.cos(yaw))),pitch:quant(Math.max(-1.56,Math.min(1.56,pitch))),
+  fire:!!input.fire,trigger:!!input.trigger,ads:!!input.aim,wheel:Math.sign(input.wheel||0)};
+}
 export class Session{
- constructor(game){this.game=game;this.tick=0;this.out=0;this.prev=new Map();this.callbacks=new Set();this.timer=0;this.transport=null}
- connect(transport,peer,authority=false){
-  if(!/^[\w.-]{1,40}$/.test(peer))throw Error('Invalid peer');
-  this.close();this.transport=transport;this.peer=peer;this.authority=authority;
-  this.off=transport.listen(msg=>{
-   const p=decode(msg);if(!p||p.peer===this.peer||p.seq<=(this.prev.get(p.peer)??-1))return;
-   if(this.prev.size>=32&&!this.prev.has(p.peer))return;
-   this.prev.set(p.peer,p.seq);
-   for(const fn of this.callbacks)fn(p);
-  });
-  this.send('join',{mode:this.game.mode,map:this.game.map});
+ constructor(){
+  this.transport=null;this.callbacks=new Set();this.out=0;this.previous=-1;this.hello=null;this.last=null;
  }
+ connect(transport,ticket,{primary,secondary,actor},deferAdmission=false,resumeId=null){
+  this.close();this.transport=transport;this.previous=-1;this.out=0;this.sentAt=-Infinity;
+  this.pending=null;this.heldFire=false;this.pendingAt=0;this.admitted=false;this.progress=performance.now();
+  this.off=transport.listen(msg=>{
+   const m=fromServer(msg);
+   if(!m||m.seq<=this.previous)return;
+   const p=m.payload;
+   if(m.type==='welcome'){
+    if(this.hello)return;
+    if(resumeId){
+     if(!p.resumed||p.id!==resumeId)return;
+     this.hello=p;this.admitted=true;
+    }else{
+     if(p.resumed)return;
+     this.hello=p;
+     if(!deferAdmission&&!this.ready())return;
+    }
+   }else{
+    if(!this.hello||this.hello.id!==p.player.id||p.map!==this.hello.map||p.mode!==this.hello.mode||p.tick<=(this.last?.tick??-1))return;
+    if(!this.admitted)return;
+    this.hello.team=p.player.team;this.last=p;
+   }
+   this.progress=performance.now();this.previous=m.seq;
+   for(const listen of this.callbacks)listen(m)
+  });
+  return resumeId?this.send('resume',{token:ticket}):this.send('join',{ticket,primary,secondary,actor});
+ }
+ resume(transport,token,id){return this.connect(transport,token,{},true,id)}
  listen(fn){this.callbacks.add(fn);return ()=>this.callbacks.delete(fn)}
  send(type,payload){
-  if(!this.transport)return;
-  return this.transport.send(JSON.stringify({v:protocol,peer:this.peer,seq:this.out++,tick:this.tick,type,payload}))
+  if(!this.transport)return false;
+  // Reserve the sequence number for a synchronous in-memory reply. Roll
+  // back only if the transport rejected this packet before queueing it.
+  const seq=this.out++;
+  if(this.transport.send(pack(type,seq,payload)))return true;
+  this.out=seq;return false
  }
- snapshot(){
-  const g=this.game;
-  return {t:quant(g.time),map:g.map,mode:g.mode,revision:g.field.revision,points:g.director.points,
-   player:{pos:coords(g.pos),yaw:quant(g.yaw),pitch:quant(g.pitch),hp:g.hp,armor:g.armor,weapon:g.index,car:g.car?.kind??-1},
-   actors:g.director.actors.map(e=>({id:e.id,team:e.team,pos:coords(e.pos),hp:e.hp,variant:e.variant,yaw:quant(e.yaw)})),
-   vehicles:g.fleet.cars.map(c=>[c.kind,...coords(c.pos),c.hp,quant(c.yaw)]),wave:g.director.wave};
+ ready(){
+  if(!this.hello||this.admitted)return false;
+  this.admitted=true;
+  if(this.send('ready',{}))return true;
+  this.admitted=false;return false
  }
- advance(dt,inp){
-  this.tick++;if(!this.transport)return;
-  this.timer+=dt;const tap=bits(inp,'tap');
-  if(this.timer<.05&&!tap&&!inp.trigger)return;
-  this.timer=0;
-  const g=this.game;
-  this.send('input',{tap,keys:bits(inp,'key'),yaw:quant(g.yaw),pitch:quant(g.pitch),fire:inp.fire||inp.trigger,ads:inp.aim,wheel:Math.sign(inp.wheel),dx:inp.dx,dy:inp.dy});
-  if(this.authority)this.send('snapshot',this.snapshot())
+ push(input,yaw,pitch,now=performance.now(),force=false){
+  if(!this.admitted||!this.transport)return false;
+  const p=intent(input,yaw,pitch);
+  // Always use the newest held keys. Carry one-shot edges through short
+  // backpressure, never a movement or shot from a previous focus session.
+  if(!force&&this.pending&&now-this.pendingAt<150){
+   p.tap|=this.pending.tap;p.extraTap|=this.pending.extraTap;
+   p.wheel=p.wheel||this.pending.wheel;p.trigger=p.trigger||this.pending.trigger;
+  }else this.pendingAt=now;
+  const fast=p.tap||p.extraTap||p.trigger||p.wheel||p.fire!==this.heldFire;
+  const interval=1000/(fast?60:Math.min(this.hello.hz,60));
+  if(!force&&now-this.sentAt<interval-.7||!this.send('input',p)){
+   if(!this.pending||!(this.pending.tap||this.pending.extraTap||this.pending.trigger||this.pending.wheel))this.pendingAt=now;
+   this.pending=p;return false
+  }
+  this.sentAt=now;this.pending=null;this.heldFire=p.fire;return true
  }
  close(){
-  if(this.transport){this.send('leave',{});this.off?.();this.transport.close?.()}
-  this.prev.clear();this.transport=null;
+  if(this.transport){
+   this.off?.();
+   if(this.hello)this.send('leave',{});
+   this.transport.close?.();
+  }
+  this.transport=null;this.hello=this.last=null;this.off=null;this.admitted=false;this.pending=null;
  }
 }

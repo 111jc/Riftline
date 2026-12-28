@@ -42,15 +42,15 @@ try{
  await check(()=>{inp.aim=false;tap('Digit1',27);inp.trigger=true;step(2);return g.ammo.ammo===29},'fire');
  await check(()=>{tap('KeyR',46);return g.reload>0},'magazine');await shot('reload');
  await check(()=>{step(90);return !g.reload&&g.ammo.ammo===30},'reload complete');
- await check(()=>{tap('KeyV');return !g.ammo.auto},'fire mode');
- await check(()=>{tap('Digit6',65);return g.drone&&g.drone.pos.y>2},'flight');await shot('recon');
+ await check(()=>{tap('KeyB');return !g.ammo.auto},'fire mode');
+ await check(()=>{tap('KeyT',65);return g.drone&&g.drone.pos.y>2},'flight');await shot('recon');
  await check(()=>{inp.trigger=true;step(2);return g.projectiles.length===1&&!g.drone.bomb},'drone strike');
- await check(()=>{tap('Digit6',82);return g.drone===null&&g.projectiles.length===0},'return');
- await check(()=>{g.hp=60;tap('KeyH',104);return g.hp>90},'heal');
+ await check(()=>{tap('KeyT',82);return g.drone===null&&g.projectiles.length===0},'return');
+ await check(()=>{g.hp=60;tap('KeyG',104);return g.hp>90},'heal');
  await check(()=>{near(g.supplies[0].pos);tap('KeyF');return g.supplies[0].used&&g.armor>60},'supply');
  await check(()=>{near(g.barrels[1].pos,0,4);aim(g.barrels[1].pos,.51);inp.aim=true;step(32);inp.trigger=true;step(9);inp.trigger=true;step(3);return !g.barrels[1].alive},'barrel');await shot('barrel');
  await run(()=>{inp.reset();step(90);near(g.pos.clone().set(-18,0,46),0,0);g.yaw=0;g.pitch=-.02;step(2);window.rev=g.field.revision});await shot('before');
- await check(()=>{tap('KeyX',61);return g.echo.ttl>0&&g.echo.mesh.count>0},'structure scan');await shot('scan');
+ await check(()=>{tap('KeyN',61);return g.echo.ttl>0&&g.echo.mesh.count>0},'structure scan');await shot('scan');
  await check(()=>{tap('Digit5',52);return g.mine?.stuck},'C4 stick');
  await check(()=>{tap('Digit5',8);return !g.mine&&g.field.revision>rev+5},'C4 breach');await shot('blast');
  await run(()=>step(180));await shot('after');
@@ -64,7 +64,7 @@ try{
    return {entered,delta:v.pos.distanceTo(start),y:v.pos.y}
   },id);
   console.log('vehicle',id,info);assert(info.entered&&info.delta>1);await shot('car'+id);
-  await run(()=>{inp.reset();if(g.car?.kind===2){inp.down.add('ControlLeft');step(265);inp.reset()}tap('KeyF',4)});
+  await run(()=>{inp.reset();if(g.car?.kind===2){inp.down.add('KeyC');step(265);inp.reset()}tap('KeyF',4)});
   await check(()=>!g.car,'exit vehicle '+id)
  }
  await check(()=>{inp.reset();const a=g.fleet.cars[0];a.hp=0;step(3);return a.dead&&a.exploded},'wreck');

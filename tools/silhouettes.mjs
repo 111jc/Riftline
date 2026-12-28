@@ -15,7 +15,7 @@ function png(w,h,raw){
 }
 function icon(id){
  const w=300,h=104,ss=3,width=w*ss,height=h*ss;
- const chunks=gunGeometry(id,0),geos=Object.entries(chunks).filter(([k])=>!(k==='mag'&&['pump','tubeLoad'].includes(weapons[id].action))).map(([,g])=>g);
+ const chunks=gunGeometry(id,0),geos=Object.entries(chunks).filter(([k])=>!['loader','holes'].includes(k)&&!(k==='mag'&&!weapons[id].loadedRound&&['pump','tubeLoad','breach','fixed','launcher'].includes(weapons[id].action))).map(([,g])=>g);
  const z=Buffer.alloc(width*height),pixels=Buffer.alloc((4*w+1)*h);
  let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
  for(const geom of geos){

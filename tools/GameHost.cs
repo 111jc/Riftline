@@ -143,10 +143,11 @@ internal sealed class RiftlineWindow : Form {
             core.NavigationCompleted+=async (s,e)=>{
                 if(web!=view||closing||ready)return;
                 if(!e.IsSuccess){Fail("无法读取游戏文件。");return;}
-                ready=true;message.Visible=false;web.Focus();
+                ready=true;message.Visible=false;if(!check&&ContainsFocus)web.Focus();
                 core.PostWebMessageAsString("update:"+updateStatus);
                 if(check)await Verify(core);
             };
+            if(check)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.__RIFTLINE_NO_CAPTURE__=true;");
             core.Navigate(document);
         }catch(Exception ex){
             Log(ex.GetType().Name+" "+ex.HResult);

@@ -271,6 +271,66 @@ export function plant(bones,s,height,forward,lateral,lift,toe=0,yaw=0){
   bones['shin'+id].rotation.x=-angle;
   bones['boot'+id].rotation.set(angle-start+toe,-s*.12+yaw,-bend,'XZY');
 }
+// Fold from the original planted pose to a longitudinal body lying behind
+// the eyes. The shins and feet are solved again after the pelvis rotates, so
+// crouch, prone and prone locomotion are not a scaled-down standing rig.
+export function settleProne(bones,amount,cycle=0,speed=0){
+  const u=clamp(amount);
+  if(u<=0)return;
+  const hip=bones.hip,wave=Math.sin(cycle),effort=clamp(speed*3.1);
+  const roll=wave*.047*effort;
+  const heave=.006*Math.cos(2*cycle)*effort;
+  const incline=-1.383*u;
+  hip.position.y+=(.234+heave-hip.position.y)*u;
+  hip.position.z+=(.688-.038*effort*Math.sin(2*cycle)-hip.position.z)*u;
+  hip.position.x+=.049*wave*effort*u;
+  hip.rotation.x=incline;
+  hip.rotation.y+=(roll*.8-hip.rotation.y)*u;
+  hip.rotation.z+=(roll-hip.rotation.z)*u;
+  for(const s of sides){
+    const id=s<0?'L':'R',a=bones['leg'+id],b=bones['shin'+id],c=bones['boot'+id];
+    const flex=Math.max(0,s*wave)*effort;
+    const original=thigh*Math.sin(a.rotation.x)+shin*Math.sin(a.rotation.x+b.rotation.x);
+    const forward=original*(1-u)+(-.863+.027*flex)*u;
+    // A pitched boot rests on the toe cap, not at the centre of its sole.
+    const heelHeight=.112+.096*Math.sin(u*Math.PI*.5)+.048*flex*u;
+    const v=hip.position.y-heelHeight;
+    const d=Math.min(thigh+shin-.0001,Math.hypot(v,forward));
+    let turn=Math.acos(Math.min(1,Math.max(-1,(d*d-thigh*thigh-shin*shin)/(2*thigh*shin))));
+    let start=Math.atan2(forward,v)+Math.atan2(shin*Math.sin(turn),thigh+shin*Math.cos(turn));
+    const kneel=ramp(.18,.455,u);
+    // The knees touch down first. From that moment they slide back against
+    // the floor while the pelvis settles, instead of folding through it.
+    const padHeight=.124+flex*.022;
+    const kneeAngle=-Math.acos(Math.min(1,Math.max(-1,(hip.position.y-padHeight)/thigh)));
+    start+=(kneeAngle-start)*kneel;
+    const kneeHeight=hip.position.y-thigh*Math.cos(start);
+    const lower=-Math.acos(Math.min(1,Math.max(-1,(kneeHeight-heelHeight)/shin)));
+    turn+=(Math.max(0,start-lower)-turn)*kneel;
+    a.rotation.x=start-incline;
+    a.rotation.z+=(s*(.092+.39*flex)-a.rotation.z)*u;
+    b.rotation.x=-turn;
+    b.rotation.z=-s*flex*.29*u;
+    c.rotation.x=turn-start-u*(.739+.11*flex);
+    c.rotation.z+=(-s*.12-c.rotation.z)*u;
+    c.rotation.y+=(-s*.21-c.rotation.y)*u;
+  }
+}
+
+// Lead with one knee and tuck the trailing leg for the crossing phase.
+export function tuckLegs(bones,climb,vault=0){
+  if(!(climb>0))return;
+  const tuck=ramp(.065,.35,climb)*(1-ramp(.714,.955,climb));
+  bones.hip.position.y-=.167*tuck;
+  bones.hip.position.z+=.11*tuck;
+  bones.hip.rotation.y-=.275*tuck;
+  bones.hip.rotation.z+=.197*tuck*vault;
+  for(const s of sides){
+    const weight=tuck*ramp(.04,.32,climb-(s<0?.09:0));
+    const lift=weight*(s>0?.391:.227);
+    if(weight>.001)plant(bones,s,bones.hip.position.y,s>0?.351:.173,s*.098,lift,.138*weight,-.13*weight);
+  }
+}
 const playerGeometry=[];
 function legsPattern(tier,unarmoured){
   const key=tier+(unarmoured?3:0);
@@ -287,7 +347,7 @@ export function createLegs(scene,appearance){
   function update(dt,state={}){
     const {pos,yaw=0,pitch=0,speed=0,sprint=0,crouch=0,slide=0,air=0,forward=0,strafe=0}=state;
     if(pos)root.position.copy(pos);
-    root.rotation.y=yaw;
+    root.rotation.y=state.prone>.43?(state.proneYaw??yaw):yaw;
     // Legs can never enter the frame while looking up. Keep the gait running
     // through culling so turning the camera down never restarts the step.
     mesh.visible=pitch<-.32||slide>.03;
@@ -306,8 +366,11 @@ export function createLegs(scene,appearance){
       const lat=s*(.073+.063*look+.097*squat+.031*slide)+strafe*stride;
       const lift=rise*move*(.112+.053*sprint)+air*(.174-s*.044)+slide*.066;
       const reach=Math.sqrt(Math.max(0,.877**2-(height-.112-lift)**2-lat*lat));
+      bones[s<0?'shinL':'shinR'].rotation.z=0;
       plant(bones,s,height,Math.max(-reach,Math.min(reach,f)),lat,lift,.81*slide-.25*rise*move-.24*air,-s*.12*slide);
     }
+    settleProne(bones,state.prone||0,state.crawlCycle??cycle,speed);
+    tuckLegs(bones,state.climb||0,state.vault||0);
   }
   return {root,update,dispose:rig.dispose};
 }

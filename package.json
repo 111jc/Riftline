@@ -1,21 +1,31 @@
 {
   "name": "riftline",
-  "version": "2.1.0",
+  "version": "3.2.2",
   "private": true,
   "license": "LicenseRef-MITNC-1.0",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
+    "arena": "node tools/build.mjs --arena && node server/play.mjs",
+    "maps:build": "node tools/bake-collisions.mjs",
+    "test:arena": "node tools/bake-collisions.mjs --check && node tests/server-field.mjs && node tests/team-rules.mjs && node tests/team-arena.mjs && node tests/arena-explosions.mjs && node tests/session.mjs && node tests/arena-host.mjs && node tests/arena-link.mjs",
+    "test:netview": "node tools/build.mjs --arena --test && node tests/arena-view.mjs",
+    "preview:feedback": "node lab/build.mjs",
+    "test:systems": "node tests/op-check.mjs && node tests/actor-check.mjs && node tests/actor-lean.mjs && node tests/melee-check.mjs && node tests/reload-check.mjs && node tests/recoil.mjs && node tests/field-check.mjs && node tests/field-penetration.mjs && node tests/mobility-approach.mjs && node tests/mobility-actors.mjs && node tests/mobility-vehicles.mjs && node tests/mobility-collision.mjs && node tests/mobility-maps.mjs && node tests/fleet-check.mjs && node tests/fleet-drive.mjs && node tests/field-tree-check.mjs && node tests/field-texture-life.mjs && node tests/field-jungle.mjs && node tests/navigation.mjs && node tests/armory100.mjs && node tests/field-zones.mjs --full && node tests/field-yard-check.mjs regression && node tests/district-check.mjs",
+    "test:integrated": "node tools/build.mjs --test && node tests/prop-render.mjs && node tests/feedback-room.mjs && node tests/bindings-scene.mjs && node tests/keymap.mjs && node tests/gameplay3.mjs && node tests/smoke-review.mjs && node tests/v2-combat.mjs 4 5",
     "release-asset": "node tools/build.mjs --release-asset",
-    "test": "node tests/economy.mjs && node tests/field-check.mjs && node tests/op-check.mjs && node tests/fleet-check.mjs && node tools/build.mjs --test && node tests/play.mjs",
-    "verify": "node tests/verify.mjs && node tests/journey.mjs && node tests/market.mjs && node tests/guns.mjs",
-    "release": "node tools/build.mjs && node tests/release.mjs",
-    "test:v2": "node tools/build.mjs --test && node tests/input.mjs && node tests/session.mjs && node tests/actor-check.mjs && node tests/field-zones.mjs --full && node tests/fleet-drive.mjs && node tests/longarms-expansion.mjs && node tests/v2-menu.mjs && node tests/v2-combat.mjs 4 5 && node tests/v2-control.mjs",
-    "stability": "node tests/recoil.mjs && node tests/field-stability.mjs && node tests/field-stability-renderer.mjs && node tools/build.mjs --test && node tests/impact.mjs && node tests/recovery.mjs && node tests/stress.mjs"
+    "test": "node tests/keybindings.mjs && node tests/keybindings-app.mjs && node tests/gait-motion.mjs && node tests/muzzle-follow.mjs && node tests/op-rotary.mjs && node tests/input.mjs && node tests/frame-runner.mjs && node tests/ballistics.mjs && node tests/launchers.mjs && node tests/smoke-logic.mjs && node tests/hud-check.mjs && node tests/operator-skills.mjs && node tests/operator-skill-mission.mjs && node tests/fleet-aircraft.mjs && node tests/prop-surface.mjs && node tests/navigation-director.mjs && node tests/legacy-round.mjs && node tests/economy.mjs",
+    "verify": "npm test && npm run test:systems && npm run test:arena && npm run test:integrated && npm run test:netview",
+    "release": "node tools/build.mjs --release-asset && node tests/portable3.mjs",
+    "test:v2": "node tools/build.mjs --test && node tests/v2-combat.mjs 4 5 && node tests/keymap.mjs",
+    "stability": "node tests/field-stability.mjs && node tests/field-stability-renderer.mjs && node tools/build.mjs --test && node tools/build.mjs --arena --test && node tests/field-entry-recovery.mjs && node tests/stress.mjs",
+    "test:weapons": "node tests/armory-contact.mjs && node tests/armory-cache.mjs && node tests/field-hand-check.mjs && node tests/longarms-expansion.mjs && node tests/sidearms-check.mjs",
+    "test:maps": "node tools/build.mjs --test && node tests/map-quality.mjs"
   },
   "dependencies": {
+    "lucide": "1.96.0",
     "three": "0.180.0",
-    "lucide": "1.96.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "esbuild": "0.27.7",

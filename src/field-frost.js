@@ -1,11 +1,13 @@
 import {TAU,randomSequence,tint,clamp} from './field-mesh.js';
+import {plant} from './field-trees.js';
+import {yardPart,dressYard} from './field-yard-details.js';
 import {ivory,steel,navy,teal,orange,yellow,silver,black,facade} from './field-buildings.js';
 import {truss,tank,rail} from './field-machinery.js';
 import {sides,placard,floorBox,strip,fence,helipad,walkway,yardCover,gabion,lamp,newFrame,support} from './field-zone-kit.js';
 
 const glacier=0xc3d7df,blue=0x14577c,vermilion=0xc34226,ink=0x2d3d45;
 function drifts(ctx,x,z,w,d,h){
-  const {g,rng}=ctx,n=12;
+  const {g,rng}=ctx,n=12,shell=[];
   let last;
   const bend=.18*(rng()-.5);
   for(let j=0;j<=4;j++){
@@ -19,52 +21,30 @@ function drifts(ctx,x,z,w,d,h){
       const k=(i+1)%n;
       g.face('snow',0xe8f2ff,last[k],last[i],ring[i],ring[k],null,j===1?[.53,.53,1,1]:null);
     }
-    last=ring;
+    shell.push(ring.slice().reverse());last=ring;
   }
   for(let j=0;j<n;j++)g.face('snow',0xf2f5fb,last[(j+1)%n],last[j],[x,h,z]);
+  // Snow is walkable terrain. Only a shallow footprint belongs in the
+  // navigation obstacle list. Physics uses the rising surface for steps.
+  const base=ctx.physics.add(x,.05,z,w*1.8,.10,d*1.8,'dirt');
+  ctx.physics.hull([...shell,[[x,h,z]]],'dirt',0,base);
 }
 function pine(ctx,x,z,h,solid=true) {
   const {g,rng,physics}=ctx;
-  const draw=()=>{
-    if(solid)g.disc(x,h*.41,z,.024*h,h*.82,0x463e35,'wood',7,h*.009);
-    const rot=rng()*TAU;
-    if(solid){
-      // Radial boughs curve down under the snow. Each strip is split along
-      // its midrib, keeping the canopy volumetric when viewed from overhead.
-      const [l,b,r,t]=ctx.surfaces.atlas.rects.frond,mid=(l+r)*.5;
-      for(let i=0;i<61;i++){
-        const f=i/61,angle=rot+2.401*i;
-        const dx=Math.sin(angle),dz=Math.cos(angle);
-        const len=h*(.253+rng()*.097)*(.13+.87*(1-f)**.89);
-        const width=len*(.31+rng()*.274);
-        const twist=(rng()-.5)*.37;
-        const at=(u,s)=>[
-          x+u*dx*len+dz*width*s,
-          h*(.202+.791*f)-len*(.46*u+.11*Math.sin(u*Math.PI))+Math.abs(s)*width*(-.33+twist)+u*u*len*.21,
-          z+u*dz*len-dx*width*s
-        ];
-        const c=tint(0xd7e9ef,.71+f*.25+rng()*.21);
-        for(const s of sides){
-          const u=s>0?r:l;
-          g.face('print',c,at(0,0),at(0,s),at(.57,s),at(.57,0),[[mid,b],[u,b],[u,b+(t-b)*.57],[mid,b+(t-b)*.57]]);
-          g.face('print',c,at(.57,0),at(.57,s),at(1,s),at(1,0),[[mid,b+(t-b)*.57],[u,b+(t-b)*.57],[u,t],[mid,t]]);
-        }
-      }
-    }else for(let i=0;i<2;i++){
-      const a=rot+i*Math.PI*.5;
-      placard(g,'pineCut',x,h*.495,z,h*(.46+rng()*.205),h,[Math.sin(a),0,Math.cos(a)],tint(0xd1e3ed,.71+.31*rng()),.057*(rng()-.5));
-    }
-  };
+  const angle=rng()*TAU;
   if(solid){
     const b=physics.add(x,h*.4,z,h*.038,h*.8,h*.038,'wood',139);
-    g.own(b,draw);
+    physics.lathe?.(b,x,z,[[0,h*.032],[h*.085,h*.021],[h*.47,h*.016],[h*.94,h*.004]],9);
+    plant(ctx,'fir',x,0,z,h,h*1.16,angle,tint(0xd9e6fb,.89+Math.sin(x+z)*.098),b);
     g.card('contact',x,.012,z,h*.61,h*.53,'u',0,0x9ca8bc,'grime');
-  }else draw();
+  }else plant(ctx,'ridge',x,0,z,h,h*1.13,angle,tint(0xb9cedc,.83+Math.cos(angle)*.13));
 }
 
 function signalTower(ctx,x,z,h){
   const {g,physics}=ctx;
   const core=physics.add(x,h*.5,z,2.7,h,2.7,'metal',334);
+  physics.sections(core,[[x,0,z,3.85,3.85],[x,h*.019+.47,z,3.85,3.85],
+    [x,h*.019+.47,z,3.34,3.34],[x,h,z,1.13,1.13]]);
   g.own(core,()=>{
     const at=(u,v,t)=>[x+u*(1.62-t*1.14),t*h,z+v*(1.62-t*1.14)];
     for(const a of sides)for(const b of sides){
@@ -94,6 +74,9 @@ function signalTower(ctx,x,z,h){
 function receiver(ctx,x,z,r,h,angle) {
   const {g,physics}=ctx,frame=newFrame();
   const mast=physics.add(x,h*.5,z,3.59,h,3.59,'metal',311);mast.group=frame;
+  yardPart(ctx,'radar',{x,z,h,mast});
+  physics.lathe(mast,x,z,[[0,3.34],[.78,3.34],[.78,2.43-.64/h],
+    [h-.4,1.65],[h-.4,3.21],[h+.025,3.21],[h+.025,1.81],[h+.94,1.81]],16);
   const cy=h+r*.84;
   const dish=physics.add(x,cy,z,r*1.51,r*1.48,r*.74,'metal',201);support(frame,dish,[mast]);
   g.own(mast,()=>{
@@ -213,7 +196,9 @@ function shelter(ctx,x,z,dx,dz,group) {
       });
     }
   }
-  placard(g,'navigation',x,top+1.42,z+dz*.5+.443,1.8,1.81);
+  yardPart(ctx,'shed',{x,z,dx,dz,top,group});
+  const badge=frame.slabs.at(-1);
+  g.own(badge,()=>placard(g,'navigation',x,top+1.42,z+dz*.5+.443,1.8,1.81));
 }
 
 export function frostBase(ctx) {
@@ -231,6 +216,7 @@ export function frostBase(ctx) {
   signalTower(ctx,-44,29,23.8);signalTower(ctx,24,-58,31.9);
   aerialLift(ctx);
   const bridge=walkway(ctx,{x:0,z:0,length:32,width:3.59,level:4.78,legs:[-14.55,-5.67,5.67,14.55],color:blue,steps:[[-1,8],[1,8]]});
+  yardPart(ctx,'cat',{path:bridge,length:32,width:3.59,level:4.78,axis:false});
   for(const s of sides) {
     const dir=s>0?'s':'n';
     g.own(bridge.pieceAt(0),()=>{
@@ -277,15 +263,17 @@ export function frostBase(ctx) {
   for(const [x,z] of [[-53,39],[-58,36],[59,39],[45,45],[42,42],[-54,13],[-38,-10],[37,10],[-48,-43],[50,-46],[57,-39],[34,-54],[-26,-47],[25,14],[-12,45],[12,37],[-46,33]]){
     pine(ctx,x,z,5.72+rng()*5.9);drifts(ctx,x,z,2.1,2.7,.83);
   }
-  for(const [x,z,w,d,h] of [[-9,48,3,1.6,.36],[8.6,44.4,2.4,2.71,.41],[-6,39,3.2,1.11,.48],[15,31,1.21,4,.61],
+  for(const [x,z,w,d,h] of [[-9,48,3,1.6,.36],[8.6,44.4,2.4,2.71,.41],[-6,39,3.2,1.11,.48],[15.84,31,1.21,4,.61],
     [-18.93,14,1.16,4.61,.52],[45,10,4.4,1.71,.62],[3,-34,3.85,1.35,.68],[17,-31,1.64,4.77,.76],[47,-2,4.37,2.74,.56],
     [-19,-37,4.2,1.45,.47],[9,-47,5.36,1.17,.48],[-53,47,4,4,.61]])drifts(ctx,x,z,w,d,h);
   for(let i=0;i<72;i++){
     const a=i*TAU/72,r=(70.1+rng()*1.76)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
     drifts(ctx,Math.sin(a)*r,Math.cos(a)*r,3+rng()*5.18,3+rng()*4.18,.5+rng()*1.37);
   }
+  dressYard(ctx,1);
 }
 export function frostDetails(ctx,q){
+  dressYard(ctx,q);
   const {g,rng}=ctx;
   if(q===3){
     for(const {x,z,axis,len,h,piece} of ctx.detailInfo.barriers) {

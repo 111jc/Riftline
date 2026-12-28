@@ -9,6 +9,8 @@ import {frostDetails} from './field-frost.js';
 import {fortDetails} from './field-fort.js';
 import {dockDetails} from './field-drydock.js';
 import {forgeDetails} from './field-forge.js';
+import {jungleDetails} from './field-jungle.js';
+import {districtDetails,releaseDistrictDetails} from './field-district-details.js';
 
 const builders={2:upgrades,3:fittings,4:topography,5:ctx=>{plantDetail(ctx);groundClutter(ctx);}};
 function localDetails(ctx,level) {
@@ -19,6 +21,8 @@ function localDetails(ctx,level) {
   if(ctx.zone===3)fortDetails(ctx,level);
   if(ctx.zone===4)dockDetails(ctx,level);
   if(ctx.zone===5)forgeDetails(ctx,level);
+  if(ctx.zone===6)jungleDetails(ctx,level);
+  if(ctx.zone===6||ctx.zone===7)districtDetails(ctx,level);
 }
 export function createLayers(ctx,surfaces) {
   const state=surfaces.detail;
@@ -37,12 +41,14 @@ export function createLayers(ctx,surfaces) {
     }
     if(removed){
       for(const b of ctx.physics.boxes)if(b.spans)b.spans=b.spans.filter(s=>s.level<=q);
+      if(q<2&&ctx.district)releaseDistrictDetails(ctx);
     }
   }
   function setQuality(q) {
     q=Math.max(0,Math.min(5,Number(q)|0));
     if(q===state.q)return ready;
     const prev=state.q;
+    if(ctx.plantBatches)for(const batch of Object.values(ctx.plantBatches))batch.quality(q);
     state.oceanQuality?.(q,prev);
     ctx.root.getObjectByName('Terrain · ridge').visible=q<4;
     clearAbove(q);
@@ -57,7 +63,10 @@ export function createLayers(ctx,surfaces) {
       const random=randomSequence(381172+level*286+ctx.id);
       const build=ctx.zone>=2?localDetails:builders[level];
       build({...ctx,root:group,g,rng:random,surfaces},level);
-      g.finish(group,surfaces.materials);
+      const meshes=g.finish(group,surfaces.materials);
+      if(ctx.zone===6||ctx.zone===7)for(const m of meshes){
+        if(m.material===surfaces.materials.districtType||m.material===surfaces.materials.districtWet)m.castShadow=false;
+      }
       groups.set(level,group);ctx.root.add(group);
     }
     return ready;

@@ -13,6 +13,7 @@ const ceramic=[0x615d4c,0x6b7175,0x4d4c44,0x273038,0x494f41,0x37464c].map(c=>sur
 const natural=[2,1,4,3,6,5];
 
 export function headStyle(actor,head){return head||natural[actor]||2}
+export function visibleFace(actor,head){return [1,2,7].includes(headStyle(actor,head))}
 
 // A curved visor is sampled all the way across the bridge, with a sculpted
 // lower edge and an independent seal. This also gives the lens true changing
@@ -230,8 +231,9 @@ function cowl(g,actor){
 function helmetGeometry(actor,head,tier){
   const g=new Batch(false,tier),style=headStyle(actor,head);
   const slim=actor===1||actor===4,gas=style===4,heavy=style===5;
+  const open=visibleFace(actor,head);
   const skull=slim?skin[actor]:black;
-  g.loft([
+  if(!open)g.loft([
     [3,0,5,53,66,.7],[15,0,-12,57,76],[34,0,-14,64,87],[55,0,-12,72,94],
     [78,0,-8,78,101],[108,0,-2,82,107],[134,0,1,84,108],[158,0,3,86,109],
     [190,0,5,85,100],[218,0,6,73,85],[241,0,7,49,63],[249,0,8,23,39]
@@ -239,8 +241,13 @@ function helmetGeometry(actor,head,tier){
   if(slim){
     const hair=actor===1?cloth(0x322621):cloth(0x4d3930);
     for(const s of sides){
-      g.hose([[s*60,206,48],[s*80,161,31],[s*76,122,36],[s*73,58,60]], [27,25,20,12],hair,9);
-      g.hose([[s*41,218,-45],[s*75,167,-57],[s*77,111,-47],[s*73,57,-62]], [15,13,8,2],hair,7);
+      g.hose([[s*47,203,43],[s*66,161,45],[s*63,122,54],[s*42,81,84]], [22,20,17,12],hair,12);
+      for(let j=0;j<4;j++){
+        const a=j*3;
+        g.hose([[s*(34+a),211,-38],[s*(62+a*.47),178,-44],[s*(71+a*.39),147,-45],
+          [s*(72+a*.32),116,-39],[s*(69+a*.45),86,-44],[s*(70+a*.18),70-j*3,-53]],
+          [7,5.2,4.1,3.3,1.9,.33],hair,8);
+      }
     }
     if(style!==6){
       g.ball(0,128,98,68,83,46,hair,14,10);
@@ -252,12 +259,17 @@ function helmetGeometry(actor,head,tier){
     }
   }
   if(gas)respirator(g,actor,actor===2);
-  else fabricMask(g,actor,style);
-  if(!heavy)goggles(g,actor,gas);
+  else if(!open)fabricMask(g,actor,style);
+  if(!heavy&&!open)goggles(g,actor,gas);
   if(style===1)cap(g,actor);
   else if(style===6)cowl(g,actor);
-  else helmet(g,actor,heavy);
-  if(style!==6)earset(g,actor,style);
+  else if(style!==7)helmet(g,actor,heavy);
+  if(style!==6&&style!==7)earset(g,actor,style);
+  if(style===7){
+    g.ball(-82,97,-2,13,20,11,blackSteel,9,6);
+    g.hose([[-81,101,-4],[-88,73,-1],[-78,29,22],[-60,-6,37]],3.7,seal,7);
+    g.box(-92,96,-5,5,9,8,identifiers[actor],1);
+  }
   if(style===3)nightVision(g);
   return g.bake();
 }

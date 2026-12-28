@@ -46,7 +46,22 @@ for(const id of ids){
     for(const reload of [0,.21,.4,.67,.86,1]){
       arms.update(1/60,{time:41+reload,reload,ads:reload===0?1:0,ammo:4});
       assert.ok(arms.muzzle.toArray().every(Number.isFinite));
-      if(id===28&&reload===.4)assert.ok(arms.root.getObjectByName('pump').rotation.x<-1);
+      if(id===28){
+        const cover=arms.root.getObjectByName('pump');
+        const {min,max}=cover.geometry.boundingBox;
+        cover.updateMatrix();
+        const seam=new T.Vector3(0,min.y,min.z);
+        const catchPoint=new T.Vector3(0,min.y,max.z);
+        if(reload===.4){
+          // Longer lids need less angular travel. Check the physical lift
+          // and hinge contact instead of assuming a fixed opening angle.
+          assert.ok(cover.rotation.x<0,'cover opens upwards');
+          assert.ok(seam.distanceTo(seam.clone().applyMatrix4(cover.matrix))<.012,'cover detached from hinge');
+          assert.ok(catchPoint.clone().applyMatrix4(cover.matrix).y-catchPoint.y>.13,'belt latch clearance');
+        }else if(reload===1){
+          assert.ok(Math.abs(cover.rotation.x)<1e-6&&cover.position.length()<1e-6,'cover seated');
+        }
+      }
     }
   }
   const view=createGun(id);

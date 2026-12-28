@@ -1,3 +1,5 @@
+import {canCapture} from './no-capture.js';
+import {createMeleeModel} from './melee.js';
 import * as T from 'three';
 import {createGun,createOperator} from './operators.js';
 import {createProp} from './fleet.js';
@@ -5,18 +7,19 @@ import {clamp} from './data.js';
 import sky from '../assets/sky.webp';
 let panorama;
 export class Viewer{
- constructor(screen,host,id,skin=0,appearance=null,pose=null){
+ constructor(screen,host,id,skin=0,appearance=null,pose=null,parts=null,blade=null){
   this.screen=screen;this.host=host;
   const box=id<0;
   const scene=this.scene=new T.Scene();
-  this.actor=appearance?createOperator(scene,appearance,id,skin):null;
+  this.actor=appearance?createOperator(scene,appearance,id,skin,parts):null;
   this.pose=pose;
-  const model=this.model=this.actor?.root||(box?createProp('supply'):createGun(id,skin));
+  const model=this.model=this.actor?.root||(blade!==null?createMeleeModel(blade):box?createProp('supply'):createGun(id,skin,parts));
   this.rotor=new T.Group();scene.add(this.rotor);this.rotor.add(model);
   const b=new T.Box3().setFromObject(model);model.position.sub(b.getCenter(new T.Vector3()));
   let size=b.getSize(new T.Vector3());
   this.width=Math.max(size.x,size.z);this.height=size.y;this.zoom=1;
   this.yaw=box?-.56:1.36;this.pitch=box?.34:.13;this.zoom=box?.78:1;this.drag=false;
+  if(blade!==null){this.yaw=.28;this.pitch=.04;this.zoom=1.18;}
   if(this.actor){
    model.position.set(0,-.91,0);this.width=1.23;this.height=1.88;
    this.yaw=pose.yaw;this.pitch=pose.pitch;this.zoom=pose.zoom;
@@ -31,8 +34,8 @@ export class Viewer{
   this.camera=new T.PerspectiveCamera(28,1,.01,16);
   const r=screen.r;r.setClearColor(0,0);r.toneMappingExposure=1.2;r.shadowMap.enabled=false;
   r.domElement.hidden=false;host.appendChild(r.domElement);
-  host.onpointerdown=e=>{host.setPointerCapture(e.pointerId);this.drag=true};
-  host.onpointerup=host.onlostpointercapture=()=>{this.drag=false};
+  host.onpointerdown=e=>{if(canCapture())host.setPointerCapture(e.pointerId);this.drag=true};
+  host.onpointerup=host.onpointercancel=host.onlostpointercapture=()=>{this.drag=false};
   host.onpointermove=e=>{if(this.drag){
    if(this.pose)this.pose.auto=false;
    this.yaw+=clamp(e.movementX,-90,90)*.012;

@@ -62,7 +62,7 @@ export function makeAtlas(id,zone=id) {
       text(label,127,48,56,col,361,'left');text(sub,129,94,22,col,357,'left','Consolas,Microsoft YaHei,sans-serif');
     },220);
   }
-  sign('entry',zone===2?'霜脊联合指挥部':zone===4?'零号船坞':zone===5?'熔铸工坊':id?'潮汐港务管理站':'赭岩联合采矿','SECURITY   /   RESTRICTED AREA',id?'12':'07');
+  sign('entry',zone===2?'霜脊联合指挥部':zone===4?'零号船坞':zone===5?'熔铸工坊':zone===6?'翡翠观测站':zone===7?'中环物流站':id?'潮汐港务管理站':'赭岩联合采矿','SECURITY   /   RESTRICTED AREA',id?'12':'07');
   sign('plant','压滤车间','FILTRATION   /   M-01','A',cyan);
   sign('lab','调度中心','CONTROL    /    DISPATCH','B');
   sign('service','检修装配','SERVICE    /    WORKSHOP','02',navy,white,'#f16d33');
@@ -79,7 +79,7 @@ export function makeAtlas(id,zone=id) {
     rect(111,107,363,4,white);
   },650);
   tile('mine',true,()=>{
-    mark(10,60,1.05,white);text(zone===2?'FROST RIDGE':zone===5?'HOT FORGE':'RED MESA',293,47,73,white,398);
+    mark(10,60,1.05,white);text(zone===2?'FROST RIDGE':zone===5?'HOT FORGE':zone===7?'MERIDIAN':zone===6?'CANOPY':'RED MESA',293,47,73,white,398);
     text(zone===2?'AIR    •    COMMAND':'INDUSTRIAL     •     RESOURCES',295,101,24,white,383);
   },460);
   tile('serial',true,()=>{

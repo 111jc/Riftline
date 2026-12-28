@@ -1,6 +1,8 @@
+import {grenadeTrim,chargeTrim} from './prop-surface.js';
 import * as T from 'three';
 import {Forge, PI, TAU, sides, paints as P, coat, shade, mix, tickStencils} from './fleet-forge.js';
 import {installDetail} from './fleet-lod.js';
+import {detailedDevice,disposeDevices} from './fleet-aerial.js';
 import {fitting} from './fleet-detail.js';
 
 const yAxis=[0,1,0],zAxis=[0,0,1];
@@ -82,6 +84,7 @@ function buildC4(g){
   b.pipe([[-.074,-.02,.021],[-.083,.023,.037],[-.062,.064,.03],[-.038,.044,.032]],.003,cable);
   b.pipe([[.068,.02,.029],[.081,.031,.039],[.09,.011,.022]],.003,P.yellow);
   g.add(b.mesh('Remote charge'));
+  chargeTrim(g);
 }
 
 function buildGrenade(g){
@@ -98,6 +101,7 @@ function buildGrenade(g){
   b.loop([-.023,.049,.023],zAxis,.019,.00155,P.bare,12);
   b.arcTag('ID',.0395,-.029,0,.029,.014,P.yellow,4);
   g.add(b.mesh('Fragmentation grenade'));
+  grenadeTrim(g);
 }
 
 function buildSupply(g){
@@ -363,14 +367,18 @@ export function createProp(type){
     const lid=g.getObjectByName('Hinged lid');
     g.userData.open=t=>{lid.rotation.x=-1.61*t};
   }
-  if(type==='drone')g.userData.update=t=>{
-    tickStencils(t);
-    for(let j=1;j<5;j++)g.children[j].rotation.y=t*(j===1||j===4?87:-87)+j;
-  };
+  if(type==='drone'){
+    g.userData.update=t=>{
+      tickStencils(t);
+      for(let j=1;j<5;j++)g.children[j].rotation.y=t*(j===1||j===4?87:-87)+j;
+    };
+    return detailedDevice(g,'recon');
+  }
   else if(type==='beacon'||type==='terminal'||type==='c4')g.userData.update=t=>tickStencils(t);
   return g;
 }
 export function disposeProps(){
+  disposeDevices();
   // Cloned parts, in particular the four drone rotors, share one buffer.
   const geometry=new Set();
   for(const o of templates.values())o.traverse(m=>{if(m.geometry)geometry.add(m.geometry)});

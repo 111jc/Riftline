@@ -1,6 +1,6 @@
 import * as T from 'three';
 import assert from 'node:assert/strict';
-import {weapons,gunGeometry} from '../src/op-weapons.js';
+import {weapons,gunGeometry,createGun} from '../src/op-weapons.js';
 const max=Number(process.argv[2]||14);
 for(const tier of [0,1,2]){
  for(let id=6;id<=max;id++){
@@ -9,7 +9,18 @@ for(const tier of [0,1,2]){
   const parts=gunGeometry(id,tier);
   const model=new T.Group(),bounds=new T.Box3();
   assert(parts.body&&parts.mag&&parts.bolt);
-  assert(!!parts.optic===![6,8,9].includes(id));
+  assert.ok(parts.optic?.index?.count>18,spec.name+' missing removable optic');
+  if(tier===0){
+    const fitted=createGun(id);
+    const moving=[6,8,9].includes(id);
+    const sight=fitted.getObjectByName('optic');
+    assert.equal(sight.parent,moving?fitted.getObjectByName('bolt'):fitted,spec.name+' sight motion');
+    const z=sight.getWorldPosition(new T.Vector3()).z;
+    fitted.getObjectByName('bolt').position.z+=.029;
+    const travel=sight.getWorldPosition(new T.Vector3()).z-z;
+    assert.ok(Math.abs(travel-(moving?.029:0))<1e-6,spec.name+' slide alignment');
+    fitted.userData.dispose();
+  }
   let vertices=0,tris=0;
   for(const [key,geom] of Object.entries(parts)){
     const attr=geom.attributes;

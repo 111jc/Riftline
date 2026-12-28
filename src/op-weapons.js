@@ -7,6 +7,12 @@ import {sidearms,makeSidearm} from './op-sidearms.js';
 import {longarms,makeLongarm} from './op-longarms.js';
 import {precision,makePrecision} from './op-precision.js';
 import {expansion,makeExpansion} from './op-longarms-expansion.js';
+import {seriesSpecs,makeSeries} from './op-series.js';
+import {normalizeAttachments} from './attachments.js';
+import {fitAccessories} from './op-accessories.js';
+import {fourFinish} from './op-m4.js';
+import {bindCoat,releaseCoatMaps} from './op-model-coat.js';
+import {archiveSpecs,hasArchiveModel,drawArchiveGun} from './op-gunwork.js';
 
 // Offsets locate the moving muzzle, support hand, magazine catch and sight.
 // The trigger axis is z=0, with the muzzle pointing down the negative Z axis.
@@ -18,16 +24,20 @@ export const weapons=[
   {name:'LMG-6',front:-188,hand:-337,end:-463,muzzle:-654,mag:-105,sight:92,lens:23,radius:22,adsZ:264,base:0x77715a},
   {name:'P17',front:-137,hand:-10,end:-137,muzzle:-143,mag:31,sight:47,lens:49,radius:13,adsZ:282,base:0x4b5051}
 ];
-const newModels={...sidearms,...longarms,...precision,...expansion};
-weapons.forEach((s,i)=>Object.assign(s,{
+const newModels={...sidearms,...longarms,...precision,...expansion,...seriesSpecs};
+weapons.forEach((s,i)=>Object.assign(s,archiveSpecs[i]||{},{
   id:i,proto:i,scope:['reflex','tube','marksman','reflex','tube','reflex'][i],
   action:i===3?'pump':'normal',capacity:[30,40,12,8,80,17][i],rpm:[720,980,220,80,640,430][i]
 }));
 for(const d of extras){
-  const model=newModels[d.id];
+  const model={...newModels[d.id],...archiveSpecs[d.id]};
   weapons[d.id]={...model,name:d.name,proto:d.base,id:d.id,rpm:d.rpm,zoom:d.zoom,capacity:d.mag,
-    action:d.bolt?'bolt':d.revolver?'revolver':model.action||'normal',quiet:d.quiet,heavy:d.heavy,kick:d.kick};
+    action:model.fixedBolt?'fixed':d.bolt?'bolt':d.revolver?'revolver':model.action||'normal',
+    quiet:d.quiet,integral:d.integral,heavy:d.heavy,burst:d.burst,kick:d.kick,bolt:d.bolt,launcher:d.launcher,history:d.history};
 }
+// The rotary gun's dorsal handle is for carrying. Its offset support grip
+// is bolted to the stationary receiver, clear of the revolving shroud.
+Object.assign(weapons[111],{handX:-158,handY:-8,hand:-283,rotorY:1,bores:6});
 
 const black=surface(0x202528,.46,.34);
 const gun=surface(0x393e42,.37,.59);
@@ -638,13 +648,13 @@ function reflex(g,index,m){
   }
 }
 
-function fittings(g,mag,bolt,index,m){
+function fittings(g,mag,bolt,index,m,skipOptic=false){
   const {front,sight:y,radius:r,lens:z,end}=weapons[index];
   const smg=index===1,dmr=index===2,pump=index===3,heavy=index===4,pistol=index===5;
   const centre=heavy?39:pump?22:smg?24:28;
   const w=heavy?30:dmr?24:pump?23:21;
   const rear=smg?76:pump?81:heavy?95:dmr?113:93;
-  const target=pistol?bolt:g;
+  const target=skipOptic?new Batch(false,g.tier):pistol?bolt:g;
   // Knurled collars, index marks and the inside edge of the optic gasket.
   if(smg||heavy||dmr){
     const radius=dmr?30:r+5;
@@ -742,27 +752,87 @@ function fittings(g,mag,bolt,index,m){
   }
 }
 
-const bundles=[];
+// A CPU copy is substantially cheaper than rebaking surface occlusion while
+// scrolling the whole catalogue. Keep the two budgets independent: Three
+// releases GPU objects on dispose(), and can re-upload the same attributes
+// if the corresponding weapon becomes visible again.
+const bundles=new Map(),cpuBudget=108*1024*1024,gpuBudget=22*1024*1024;
+let bytes=0,resident=0,active=0,ownedBytes=0,builds=0,hits=0,queued=false;
+function byteSize(g){
+  let size=g.index?.array.byteLength||0;
+  for(const a of Object.values(g.attributes))size+=a.array.byteLength;
+  return size;
+}
+function compact(g){
+  // Positions and indices stay exact. The source normals use signed 8-bit
+  // components already, and the other surface channels fit binary16. UVs
+  // are read via getX/getY outside the renderer, preserving label indexing.
+  const normals=g.attributes.normal.array,packed=new Int8Array(normals.length);
+  for(let j=0;j<normals.length;j++)packed[j]=Math.round(Math.max(-1,Math.min(1,normals[j]))*127);
+  g.setAttribute('normal',new T.BufferAttribute(packed,3,true));
+  const half=T.DataUtils.toHalfFloat;
+  for(const key of ['color','gear','uv']){
+    const a=g.attributes[key],source=a.array;
+    const values=new Uint16Array(source.length);
+    for(let j=0;j<source.length;j++)values[j]=half(source[j]);
+    g.setAttribute(key,new T.Float16BufferAttribute(values,a.itemSize));
+  }
+  return g;
+}
+function trimBundles(limit=gpuBudget){
+  if(bytes<=cpuBudget&&resident<=limit)return;
+  for(const [key,bundle] of bundles){
+    if(bundle.users)continue;
+    if(bundle.live&&(resident>limit||bytes>cpuBudget)){
+      bundle.live=false;resident-=bundle.size;
+      for(const g of Object.values(bundle.shape))g.dispose();
+    }
+    if(bytes>cpuBudget){bundles.delete(key);bytes-=bundle.size;}
+    if(bytes<=cpuBudget&&resident<=limit)break;
+  }
+}
+function parkWhenIdle(){
+  if(queued||active)return;
+  queued=true;
+  queueMicrotask(()=>{
+    queued=false;
+    // A replacement rig is normally acquired in the same synchronous turn.
+    if(!active){trimBundles(0);releaseCoatMaps(fourFinish);}
+  });
+}
+export function gunCacheStats(){
+  let users=0;
+  for(const b of bundles.values())users+=b.users;
+  return {entries:bundles.size,users,active,bytes,resident,ownedBytes,cpuBudget,gpuBudget,builds,hits};
+}
+class GunBatch extends Batch{
+  label(x,y,z,w,h,id,m,rotation=null){
+    const start=this.uv.length;
+    super.label(x,y,z,w,h,id,m,rotation);
+    // The shared name atlas has three pages of 64 alternate stamps.
+    if(id>=128)for(let j=start+1;j<this.uv.length;j+=2)this.uv[j]+=Math.floor(id/64)-1;
+    return this;
+  }
+}
 export const weaponHelpers={screw,upperRail,foldingSight,grip,dial,tunnel,reflex,stock,
   materials:{black,gun,slide,steel,bore,pad,rubber2,white,markings,warning,red,accent,brass,copper,optic},
-  label:id=>id===31?64:id>=30?id+86:id+64};
-function cylinderMechanism(parts,tier){
+  label:id=>id>=42?id+86:id===31?64:id>=30?id+86:id+64};
+function cylinderMechanism(parts,tier,s){
+  const chambers=s.chambers||6,rear=s.cylinderRear??-14.5;
   const {pump:crane,body}=parts;
   // A physical yoke swings about the lower frame pin. The cylinder spins about
   // its own bore separately, and the empty chambers travel with the cylinder.
-  body.box(-16,-41,-70,23,20,17,gun,3);
-  body.cyl('z',-25.5,-51,-70,8,18,slide,12);
-  crane.tube([-25.5,-51,-73],[0,-11,-73],6.5,steel,12);
-  crane.tube([-25.5,-51,-69],[0,-11,-69],5.3,gun,10);
-  crane.cyl('z',-25.5,-51,-70,6.4,22,black,10);
-  crane.cyl('z',-25.5,-51,-58,3.4,3,steel,8);
-  crane.cyl('z',0,-11,-69,7,20,slide,12);
+  if(!crane.p.length){
+    const z=-86-rear;
+    crane.cyl('z',0,-11,z,5.31,14,slide,11);
+    crane.tube([-12,-24,z],[0,-11,z],4.34,gun,9);
+  }
   const holes=parts.holes=new Batch(false,tier);
   const loader=parts.loader=new Batch(false,tier);
-  for(let j=0;j<6;j++){
-    const t=j*PI/3+HALF,x=Math.cos(t)*14,y=-11+Math.sin(t)*14;
-    holes.cyl('z',x,y,-14.26,6.38,.78,bore,12);
-    holes.ring(x,y,-14.02,6.1,.4,gun,12,4);
+  for(let j=0;j<chambers;j++){
+    const t=j*TAU/chambers+HALF,x=Math.cos(t)*14,y=-11+Math.sin(t)*14;
+    holes.cyl('z',x,y,rear+.24,6.38,.78,bore,12);
+    holes.ring(x,y,rear+.48,6.1,.4,gun,12,4);
     loader.cyl('z',x,y,-2,5.75,29,brass,10);
     loader.cyl('z',x,y,-18,4.81,7,copper,10,5.45);
   }
@@ -770,27 +840,46 @@ function cylinderMechanism(parts,tier){
   loader.cyl('z',0,-11,26,18,9,gun,18);
   loader.cyl('z',0,-11,32,6,8,steel,12);
 }
-export function gunGeometry(index,tier=gearTier()){
-  const id=tier*weapons.length+index;
-  if(bundles[id])return bundles[id];
-  const g=new Batch(false,tier,true),mag=new Batch(false,tier,true),bolt=new Batch(false,tier,true),pump=new Batch(false,tier,true);
-  if(index>=6){
-    const parts={body:g,mag,bolt,pump,optic:new Batch(false,tier,true)};
-    const builder=expansion[index]?makeExpansion:sidearms[index]?makeSidearm:precision[index]?makePrecision:makeLongarm;
-    builder(index,parts,weapons[index],weaponHelpers);
-    if(weapons[index].action==='revolver')cylinderMechanism(parts,tier);
+const replaceableForegrips=new Set([12,13,47]);
+function rotaryGrip(g,s){
+  const x=s.handX,y=s.handY,z=s.hand;
+  g.box(-58,27,-260,34,44,35,black,4);
+  g.box(-67,29,-259,25,43,32,gun,3);
+  g.tube([-62,36,-264],[x+4,55,z],13,gun,14);
+  g.tube([-59,13,-256],[x+5,52,z+2],7.7,black,12);
+  g.box(x+6,55,z,52,18,34,slide,4);
+  g.cyl('y',x,51,z,20,16,black,14);
+  g.cyl('y',x,y,z,16.4,111,rubber2,16);
+  g.cyl('y',x,y-58,z,20,11,pad,16);
+  g.cyl('y',x,y-64,z,16,5,gun,12);
+  for(let j=-5;j<=5;j++)g.cyl('y',x,y+j*8.31,z,17.24,3.5,black,14);
+  for(const yy of [16,39])screw(g,-1,80,yy,-259,4.2);
+  screw(g,-1,-x+20,55,z,4.12);
+  if(g.tier){
+    g.box(-111,55,-273,23,3,11,warning,.58,[0,-.18,0]);
+    for(let j=0;j<3;j++)g.box(-118+j*6,57,-274+j,2.8,.7,10,black,0,[0,-.33,0]);
+  }
+}
+function stockGeometry(index,tier,skipOptic,skipGrip){
+  const g=new GunBatch(false,tier,true),mag=new GunBatch(false,tier,true),bolt=new GunBatch(false,tier,true),pump=new GunBatch(false,tier,true);
+  if(index>=6||hasArchiveModel(index)){
+    const parts={body:g,mag,bolt,pump,optic:new GunBatch(false,tier,true)};
+    const builder=hasArchiveModel(index)?drawArchiveGun:seriesSpecs[index]?makeSeries:expansion[index]?makeExpansion:sidearms[index]?makeSidearm:precision[index]?makePrecision:makeLongarm;
+    builder(index,parts,skipOptic||skipGrip?{...weapons[index],skipOptic,skipGrip}:weapons[index],weaponHelpers);
+    if(weapons[index].rotary)rotaryGrip(g,weapons[index]);
+    if(weapons[index].action==='revolver')cylinderMechanism(parts,tier,weapons[index]);
     const baked={};
     for(const [key,buffer] of Object.entries(parts)){
       if(!buffer.p.length)continue;
-      baked[key]=buffer.bake();
+      baked[key]=compact(buffer.bake());
       baked[key].name=weapons[index].name+' | '+key;
     }
-    return bundles[id]=baked;
+    return baked;
   }
   const m=paint(weapons[index].base);
   if(index===5){
     pistol(g,bolt,m);
-    reflex(bolt,index,m);
+    if(!skipOptic)reflex(bolt,index,m);
   }else{
     stock(g,index,m);grip(g,index,m);receiver(g,index,m);
     if(index===3)longTube(g,pump,m);
@@ -800,26 +889,80 @@ export function gunGeometry(index,tier=gearTier()){
     }
     if(index===2||index===4)sniperSupport(g,index,m);
     if(index===4)belt(g,m);
-    if(index===2)magnified(g,m);
-    else reflex(g,index,m);
+    if(!skipOptic){
+      if(index===2)magnified(g,m);
+      else reflex(g,index,m);
+    }
     const h=index===4?28:index===3?24:25;
     bolt.box(-23,h-26,33,7,8,25,black,1.4);
     bolt.cyl('x',-33,h-26,42,5,21,gun,10);
     bolt.cyl('x',-43,h-26,42,7,7,slide,10);
   }
   magazine(mag,index,m);
-  if(tier)fittings(g,mag,bolt,index,m);
+  if(tier)fittings(g,mag,bolt,index,m,skipOptic);
   const parts={body:g.bake(),mag:mag.bake(),bolt:bolt.bake()};
   if(index===3)parts.pump=pump.bake();
   for(const [part,geom] of Object.entries(parts))geom.name=weapons[index].name+' | '+part;
-  return bundles[id]=parts;
+  return parts;
 }
-export function buildGun(index,material){
+function lease(index,tier,parts,live=true){
+  // Replacement optics are now a separate batch on every imported body.
+  // Only a detachable factory foregrip changes the underlying mesh.
+  const skipOptic=false;
+  const skipGrip=!!parts[1]&&replaceableForegrips.has(index);
+  const key=index+':'+tier+':'+Number(skipGrip);
+  let cached=bundles.get(key);
+  if(cached){bundles.delete(key);hits++;}
+  else{
+    const shape=stockGeometry(index,tier,skipOptic,skipGrip);
+    let size=0;
+    for(const geometry of Object.values(shape))size+=byteSize(geometry);
+    cached={shape,size,users:0,live:false};bytes+=size;builds++;
+  }
+  if(live&&!cached.live){cached.live=true;resident+=cached.size;}
+  bundles.set(key,cached);cached.users++;trimBundles();
+  return cached;
+}
+function assembly(index,tier,parts){
+  const base=lease(index,tier,parts);
+  let props;
+  try{
+    props=parts.some(Boolean)?fitAccessories(base.shape,weapons[index],weaponHelpers,parts,tier):
+      {shape:base.shape,owned:[],spec:weapons[index]};
+  }catch(error){
+    base.users--;trimBundles();throw error;
+  }
+  let privateBytes=0,dropped=false;
+  for(const g of props.owned)privateBytes+=byteSize(g);
+  ownedBytes+=privateBytes;
+  props.drop=()=>{
+    if(dropped)return;
+    dropped=true;base.users--;ownedBytes-=privateBytes;
+    for(const geometry of props.owned)geometry.dispose();
+    trimBundles();
+  };
+  return props;
+}
+export function gunGeometry(index,tier=gearTier(),attachments=null){
+  // CPU-only geometry inspection for icons and tests. No render lease.
+  const parts=normalizeAttachments(weapons[index],attachments),base=lease(index,tier,parts,false);
+  try{
+    if(!parts.some(Boolean))return base.shape;
+    const {shape,owned}=fitAccessories(base.shape,weapons[index],weaponHelpers,parts,tier);
+    Object.defineProperty(shape,'dispose',{value:()=>{while(owned.length)owned.pop().dispose();}});
+    return shape;
+  }finally{base.users--;trimBundles();}
+}
+export function buildGun(index,material,attachments=null){
+  bindCoat(material,index===43?fourFinish:undefined);
   const root=new T.Group();
   root.name=weapons[index].name;
-  const parts=gunGeometry(index);
-  const rig={root};
-  for(const [part,g] of Object.entries(parts)){
+  const parts=normalizeAttachments(weapons[index],attachments);
+  let model=assembly(index,gearTier(),parts);
+  const rig={root,spec:model.spec};
+  root.userData.attachments=parts;
+  root.userData.muzzle=model.spec.muzzle;
+  for(const [part,g] of Object.entries(model.shape)){
     const mesh=new T.Mesh(g,material);
     mesh.name=part;
     rig[part]=mesh;
@@ -829,16 +972,27 @@ export function buildGun(index,material){
     rig.mag.add(rig.holes,rig.loader);
     rig.holes.visible=rig.loader.visible=false;
   }
-  rig.release=linkTier(material,t=>{
-    const next=gunGeometry(index,t);
-    for(const key of Object.keys(next))rig[key].geometry=next[key];
+  if(rig.magFittings)rig.mag.add(rig.magFittings);
+  if(rig.pumpFittings&&rig.pump)rig.pump.add(rig.pumpFittings);
+  if(rig.optic&&rig.spec.proto===5&&rig.spec.action!=='revolver'&&index!==10&&rig.spec.slideSight!==false)rig.bolt.add(rig.optic);
+  const stop=linkTier(material,t=>{
+    const next=assembly(index,t,parts);
+    for(const key of Object.keys(next.shape))rig[key].geometry=next.shape[key];
+    model.drop();model=next;
   });
+  let released=false;active++;
+  rig.release=()=>{
+    if(released)return;
+    released=true;stop();model.drop();active--;material.removeEventListener('dispose',rig.release);
+    parkWhenIdle();
+  };
+  material.addEventListener('dispose',rig.release);
   return rig;
 }
-export function createGun(index=0,skin=0){
+export function createGun(index=0,skin=0,attachments=null){
   const mat=finish(skin);
-  const {root}=buildGun(weapons[index]?index:0,mat);
-  if(['pump','tubeLoad'].includes(weapons[index]?.action))root.getObjectByName('mag').visible=false;
+  const {root}=buildGun(weapons[index]?index:0,mat,attachments);
+  if(!weapons[index]?.loadedRound&&['pump','tubeLoad','launcher','fixed','breach'].includes(weapons[index]?.action))root.getObjectByName('mag').visible=false;
   root.userData.dispose=()=>{
     root.removeFromParent();mat.dispose();
   };

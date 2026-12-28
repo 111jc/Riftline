@@ -1,3 +1,4 @@
+﻿param([switch]$Dist)
 $ErrorActionPreference = "Stop"
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
@@ -7,7 +8,11 @@ try {
     if ($LASTEXITCODE -ne 0) {throw 'Launcher build failed'}
     $release = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
     $bundle = "断层行动-v$release-Windows.zip"
-    $files = @('断层行动.html','README.md','FIELD-CREDITS.md','PERFORMANCE.md','桌面版\断层行动.exe','桌面版\Microsoft.Web.WebView2.WinForms.dll','桌面版\Microsoft.Web.WebView2.Core.dll','桌面版\WebView2Loader.dll','桌面版\LICENSE.txt','桌面版\NOTICE.txt','桌面版\GitHub.txt','assets\ART.md','UPDATE.md','LICENSE','THIRD_PARTY.md','third-party/three.txt','third-party/lucide.txt','SOURCE.md')
+    if ($Dist) {
+        $null = New-Item -ItemType Directory -Path 'dist' -Force
+        $bundle = "dist\Riftline-v$release-Windows-x64.zip"
+    }
+    $files = @('断层行动.html','README.md','FIELD-CREDITS.md','WEAPON-CREDITS.md','PERFORMANCE.md','桌面版\断层行动.exe','桌面版\Microsoft.Web.WebView2.WinForms.dll','桌面版\Microsoft.Web.WebView2.Core.dll','桌面版\WebView2Loader.dll','桌面版\LICENSE.txt','桌面版\NOTICE.txt','桌面版\GitHub.txt','assets\ART.md','assets\cover.webp','UPDATE.md','LICENSE','THIRD_PARTY.md','third-party/retrofleshed.txt','third-party/three.txt','third-party/lucide.txt','third-party/ws.txt','MULTIPLAYER.md','SOURCE.md')
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $target = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $bundle))
     $fileStream=[System.IO.File]::Open($target,[System.IO.FileMode]::Create)
@@ -15,11 +20,19 @@ try {
     try {
         foreach ($f in $files) {
             $source=(Resolve-Path -LiteralPath $f).Path
-            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $source, $f.Replace('\','/'), [System.IO.Compression.CompressionLevel]::Fastest) | Out-Null
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $source, $f.Replace('\','/'), [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally {
         $zip.Dispose()
         $fileStream.Dispose()
+    }
+    if ($Dist) {
+        Copy-Item -LiteralPath '断层行动.html' -Destination 'dist\Riftline.html' -Force
+        $sums = foreach ($path in @($target, 'dist\Riftline.html')) {
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+            $digest + '  ' + [System.IO.Path]::GetFileName($path)
+        }
+        [System.IO.File]::WriteAllLines((Join-Path (Get-Location).Path 'dist\SHA256SUMS.txt'), [string[]]$sums, [System.Text.UTF8Encoding]::new($false))
     }
     Get-Item -LiteralPath $target | Format-List Name,Length
 } finally { Pop-Location }

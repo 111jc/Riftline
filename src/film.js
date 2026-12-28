@@ -1,3 +1,4 @@
+import {volumeCode,volumeUniforms,writeVolumes} from './smoke-volume.js';
 import * as T from 'three';
 
 // All lighting is evaluated in scene-linear half float buffers. A small depth-aware
@@ -112,7 +113,7 @@ void main(){
  }
  gl_FragColor=vec4(min(col,vec3(6.)),1.);
 }`;
-const output=common+`
+const output=common+volumeCode+`
 uniform sampler2D colorTex,shading,glow0,glow1,glow2,glow3,glow4;
 uniform float ev,glare,vignette,aoWeight,scattering,grade,weather;
 uniform vec2 sunUV,lightInv;
@@ -179,6 +180,11 @@ void main(){
  float bright=exp(-max(0.,1.-sunCos)*17.);
  hdr+=glow*glare;
  hdr+=lightCol*(bright*.133+pow(sunCos,130.)*.63)*sunVisible*(1.-harbor*.64);
+ if(smokeCount>0){
+  float entry;
+  vec4 plume=smokeRay(cameraFrame[3].xyz,dir,length(view),entry);
+  hdr=mix(hdr,plume.rgb,plume.a);
+ }
  vec2 fromCenter=tex-.5;
  float edge=smoothstep(.05,.54,dot(fromCenter,fromCenter));
  hdr*=1.-edge*vignette;
@@ -214,7 +220,7 @@ export class Film{
   this.quad=new T.Mesh(quad,null);this.quad.frustumCulled=false;this.scene.add(this.quad);
   this.main=target(true);this.occlusion=target();this.tmp=target();
   this.mips=Array.from({length:conf.glow},()=>target());
-  const all=this.values={sizeInv:vec2(),lightInv:vec2(),frustum:vec2(),planes:vec2(),
+  const all=this.values={...volumeUniforms(),sizeInv:vec2(),lightInv:vec2(),frustum:vec2(),planes:vec2(),
    zTex:val(this.main.depthTexture),colorTex:val(this.main.texture),shading:val(this.occlusion.texture),
    cameraFrame:val(null),lightVP:val(null),sun:val(null),shadow:val(null),sunUV:vec2(),
    spread:val(5.15),sunVisible:val(0),harbor:val(map),weather:val(0),
@@ -266,6 +272,7 @@ export class Film{
    b.pixel.value.set(1.16/last.width,1.16/last.height);
    last=this.mips[i];pass(last,this.scatter);
   }
+  writeVolumes(v,g.smoke,g.time);
   pass(null,this.composite);
  }
  dispose(){

@@ -1,0 +1,55 @@
+import * as T from 'three';
+import {build} from 'esbuild';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {makeSurfaces,prepareFieldTextures} from '../src/field-surface.js';
+
+const track=t=>{let n=0;t.addEventListener('dispose',()=>n++);return ()=>n};
+await prepareFieldTextures();
+const one=makeSurfaces(0,6),two=makeSurfaces(0,2);
+assert(one.bank===two.bank);
+const held=track(one.bank.wood_planks.diff);
+await one.detail.load(5);await two.detail.load(5);
+assert.equal(one.detail.bank.road_damaged.nor_gl,undefined);
+assert.equal(two.detail.bank.road_damaged.arm,undefined);
+assert(two.detail.bank.rocks_ground_05&&!two.detail.bank.gravel_road);
+assert(one.detail.bank.gravel_road&&one.detail.bank.rocks_ground_05);
+assert.equal(one.bank.asphalt_02.arm.format,T.RGFormat);
+assert.equal(one.detail.bank.rusty_metal_04.arm.format,T.RedFormat);
+const removed=track(two.detail.bank.rocks_ground_05.diff);
+await two.detail.load(2);assert.equal(removed(),1);
+assert(two.detail.bank.gravel_road&&!two.detail.bank.rocks_ground_05);
+one.detail.close();one.detail.close();await Promise.resolve();assert.equal(held(),0);
+two.detail.close();
+const third=makeSurfaces(0,0);
+await Promise.resolve();assert.equal(held(),0);
+await third.detail.load(2);assert(third.detail.bank.road_damaged.nor_gl);
+third.detail.close();await Promise.resolve();assert.equal(held(),1);
+const resumed=makeSurfaces(0,0);assert(resumed.bank===one.bank);
+resumed.detail.close();await Promise.resolve();assert.equal(held(),2);
+
+// Use the same binary HDR loader as the packaged game with no browser or DOM.
+const packed=await build({entryPoints:['src/weather.js'],platform:'node',bundle:true,write:false,format:'cjs',loader:{'.hdr':'binary'}});
+const mod={exports:{}};
+new Function('module','exports','require',packed.outputFiles[0].text)(mod,mod.exports,createRequire(import.meta.url));
+const {Weather}=mod.exports;
+const game={scene:new T.Scene(),map:0,cold:false,snow:false};
+const a=new Weather(game,2),b=new Weather(game,2);
+assert(a.env===b.env);
+const drops=track(a.env);
+a.dispose();a.dispose();await Promise.resolve();assert.equal(drops(),0);
+b.dispose();const c=new Weather(game,2);await Promise.resolve();
+assert.equal(drops(),0,'same-turn reconfigure uploaded the sky again');
+c.dispose();await Promise.resolve();assert.equal(drops(),1);
+const d=new Weather(game,2);
+assert(d.env===a.env&&d.env.version>1);
+d.dispose();await Promise.resolve();assert.equal(drops(),2);
+game.map=1;game.cold=true;
+const port=new Weather(game,2);
+assert(port.env!==a.env);port.dispose();await Promise.resolve();
+game.map=0;game.cold=false;
+const reloaded=new Weather(game,2);
+assert(reloaded.env!==a.env,'two large idle decodes were kept around');
+reloaded.dispose();assert.equal(game.scene.children.length,0);
+console.log('Core and HD texture ownership, exact channel formats, slot reuse and HDR retirement passed.');
+

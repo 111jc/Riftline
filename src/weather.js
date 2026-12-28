@@ -4,18 +4,48 @@ import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import mineLight from '../assets/evening_road_01_puresky.hdr';
 import portLight from '../assets/kloppenheim_01_puresky.hdr';
 
+// Scenes may briefly overlap during a restart or quality change. Share the
+// exact RGBE decode, but never keep two inactive GPU skies and PMREM chains.
 const skies=[];
 function readHDR(id){
- if(skies[id])return skies[id];
+ if(skies[id])return skies[id].texture;
  const file=id?portLight:mineLight;
- const data=new HDRLoader().parse(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength));
+ const source=file.byteOffset===0&&file.byteLength===file.buffer.byteLength?
+  file.buffer:file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
+ const data=new HDRLoader().parse(source);
  const t=new T.DataTexture(data.data,data.width,data.height,T.RGBAFormat,data.type);
  t.mapping=T.EquirectangularReflectionMapping;t.colorSpace=T.LinearSRGBColorSpace;
  t.wrapS=T.RepeatWrapping;t.flipY=true;
  t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;
- return skies[id]=t;
+ skies[id]={texture:t,users:0,timer:0,version:0};
+ return t;
 }
-export function prefetchHDR(id){return readHDR(id)}
+function retireSky(id){
+ const slot=skies[id];
+ const version=++slot.version;
+ // Configuring another grade of the same mission is synchronous. Let
+ // that next owner reacquire this exact texture without another upload.
+ queueMicrotask(()=>{
+  if(slot.users||slot.version!==version)return;
+  slot.texture.dispose();slot.texture.needsUpdate=true;
+  // Retain at most one recently used CPU decode for a quick undo.
+  for(let i=0;i<skies.length;i++){
+   const other=skies[i];
+   if(i===id||!other||other.users||!other.timer)continue;
+   clearTimeout(other.timer);skies[i]=null;
+  }
+  slot.timer=setTimeout(()=>{
+   if(!slot.users&&slot.version===version&&skies[id]===slot)skies[id]=null;
+  },3200);
+  slot.timer.unref?.();
+ });
+}
+export function prefetchHDR(id){
+ id=Number(!!id);
+ const texture=readHDR(id),slot=skies[id];
+ if(!slot.users){clearTimeout(slot.timer);slot.timer=0;retireSky(id)}
+ return texture;
+}
 const skyVertex=`
 varying vec3 vDir;
 void main(){
@@ -28,6 +58,7 @@ const skyFragment=`
 varying vec3 vDir;
 uniform sampler2D skyData;
 uniform float harbor;
+uniform float midday;
 uniform vec3 sunDir;
 void main(){
  vec3 d=normalize(vDir);
@@ -35,7 +66,7 @@ void main(){
  float u=atan(d.z,d.x)-atan(sunDir.z,sunDir.x)+.606;
  float elevation=asin(sunDir.y);
  float k=mix(.171,.058,harbor);
- float height=h-(elevation-k)*(1.-smoothstep(.31,1.41,h));
+ float height=h-(elevation-k)*(1.-smoothstep(.31,1.41,h))*(1.-midday*.95);
  vec2 uv=vec2(u*RECIPROCAL_PI2+.5,height*RECIPROCAL_PI+.5);
  vec3 col=texture2D(skyData,uv).rgb;
  col*=mix(vec3(.62,.66,.74),vec3(.56,.63,.72),harbor);
@@ -45,6 +76,13 @@ void main(){
  col+=forwardScatter*(1.-.94*harbor);
  vec3 horizon=mix(vec3(.76,.62,.46),vec3(.49,.55,.63),harbor);
  col=mix(horizon,col,smoothstep(-.092,.12,h));
+ if(midday>.0){
+  float sky=clamp(d.y*1.6,0.,1.);
+  vec3 clearDay=mix(vec3(.74,.87,.98),vec3(.082,.355,.77),sqrt(sky));
+  float vapor=smoothstep(.515,1.7,col.b)*.71;
+  vec3 daylight=mix(clearDay,vec3(1.2),vapor)+vec3(1.,.96,.82)*(.013/(.004+r*r)+22.*disc);
+  col=mix(col,daylight,midday);
+ }
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -121,12 +159,14 @@ export function particles(map,q,snow=false){
 }
 export class Weather{
  constructor(g,q){
-  const sky=readHDR(Number(g.cold));
+  this.skyIndex=Number(!!g.cold);
+  const sky=readHDR(this.skyIndex),slot=skies[this.skyIndex];
+  clearTimeout(slot.timer);slot.timer=0;slot.users++;slot.version++;
   this.scene=g.scene;
-  this.sunDir=(g.snow?new T.Vector3(.28,.51,-.85):g.cold?new T.Vector3(-.612,.175,-.815):new T.Vector3(.551,.323,-.771)).normalize();
+  this.sunDir=(g.map===7?new T.Vector3(-.51,.87,.37):g.map===6?new T.Vector3(.44,.93,-.17):g.snow?new T.Vector3(.28,.51,-.85):g.cold?new T.Vector3(-.612,.175,-.815):new T.Vector3(.551,.323,-.771)).normalize();
   const m=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
    vertexShader:skyVertex,fragmentShader:skyFragment,
-   uniforms:{skyData:{value:sky},harbor:{value:Number(g.cold)},sunDir:{value:this.sunDir}}});
+   uniforms:{midday:{value:g.map===7?1:g.map===6?.64:0},skyData:{value:sky},harbor:{value:Number(g.cold)},sunDir:{value:this.sunDir}}});
   this.dome=new T.Mesh(new T.SphereGeometry(405,40,18),m);
   this.dome.renderOrder=40;this.dome.frustumCulled=false;
   this.scene.add(this.dome);this.scene.background=null;
@@ -146,7 +186,10 @@ export class Weather{
   u.wind.value+=((this.interior?0:1)-u.wind.value)*Math.min(dt*11,1);
  }
  dispose(){
+  if(this.disposed)return;
+  this.disposed=true;
   this.air?.dispose();
   for(const m of [this.specks,this.dome])if(m){this.scene.remove(m);m.material.dispose();m.geometry.dispose()}
+  if(--skies[this.skyIndex].users===0)retireSky(this.skyIndex);
  }
 }

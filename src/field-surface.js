@@ -1,7 +1,9 @@
+import {roadDistance,terrainAt} from './field-ground-data.js';
+export {terrainAt};
 import {
   MeshStandardMaterial, MeshBasicMaterial, SRGBColorSpace, Texture, TextureLoader,
   DataTexture, RGBAFormat, LinearFilter, LinearMipMapLinearFilter, DoubleSide,
-  Vector2, RepeatWrapping, Color, Mesh, PlaneGeometry, FrontSide
+  Vector2, RepeatWrapping, Color, Mesh, PlaneGeometry, FrontSide,RGFormat,ShaderChunk
 } from 'three';
 import {clamp,randomSequence} from './field-mesh.js';
 import {makeAtlas} from './field-atlas.js';
@@ -12,25 +14,73 @@ import {siteMaterials,siteGround} from './field-zone-surfaces.js';
 // A small shared set of source textures. Individual levels own their materials,
 // terrain masks and atlas, but may switch without another WebP decode.
 let shared;
-function textures() {
-  if(shared)return shared;
-  const result={},pending=[];
+function textures(warmup=false) {
+  if(shared?.complete||warmup&&shared)return shared;
+  const result=shared||{owners:0,retired:false},pending=result.ready?[result.ready]:[];
   const loader=new TextureLoader();
   for(const [id,files] of Object.entries(encoded)){
-    const m=result[id]={};
+    const m=result[id]??(result[id]={});
     for(const [type,url] of Object.entries(files)){
+      if(m[type])continue;
+      // The menu only warms the common wall, wood and metal scans. Defer
+      // everything else to field.ready instead of decoding 54 MiB at launch.
+      if(warmup&&id!=='concrete_wall_008'&&id!=='rusty_metal_sheet'&&id!=='wood_planks')continue;
       let done;
       const tex=typeof document==='undefined'?new Texture():loader.load(url,()=>done?.(),undefined,()=>done?.());
       if(typeof document!=='undefined')pending.push(new Promise(resolve=>done=resolve));
       tex.colorSpace=type==='diff'?SRGBColorSpace:'';
+      if(type==='arm')tex.format=RGFormat;
       tex.wrapS=tex.wrapT=RepeatWrapping;tex.anisotropy=type==='diff'?4:2;
       m[type]=tex;
     }
   }
+  result.complete=!warmup;
   result.ready=Promise.all(pending);
   return shared=result;
 }
-export function prepareFieldTextures(){return textures().ready;}
+export function prepareFieldTextures(){return textures(true).ready;}
+
+// Common scans can be shared by two fields. Hold them through a same-turn
+// restart, release GPU registrations once idle, and retain the decoded CPU
+// images briefly so the next deploy does not hit a fresh image decode.
+function retainCore(bank,detail){
+  bank.owners++;
+  clearTimeout(bank.expiry);
+  if(bank.retired){
+    for(const key of Object.keys(encoded))for(const t of Object.values(bank[key])){
+      if(t.image)t.needsUpdate=true;
+    }
+    bank.retired=false;
+  }
+  const close=detail.close;
+  let closed=false;
+  detail.close=()=>{
+    if(closed)return;
+    closed=true;close();
+    if(--bank.owners>0)return;
+    queueMicrotask(()=>{
+      if(bank.owners||bank.retired||shared!==bank)return;
+      for(const key of Object.keys(encoded))for(const t of Object.values(bank[key]))t.dispose();
+      bank.retired=true;
+      bank.expiry=setTimeout(()=>{if(!bank.owners&&shared===bank)shared=null;},5200);
+      bank.expiry.unref?.();
+    });
+  };
+}
+
+// All of the field's ARM maps carry AO in R and roughness in G. Reuse the
+// standard roughness fetch when Three would read the very same texel again.
+const packedAO=ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )','texelRoughness');
+function shareArm(material){
+  if(!material.aoMap||material.aoMap!==material.roughnessMap)return;
+  const compile=material.onBeforeCompile,oldKey=material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    if(shader.fragmentShader.includes('#include <roughnessmap_fragment>'))
+      shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',packedAO);
+  };
+  material.customProgramCacheKey=()=>oldKey()+'/RG';
+}
 
 export function makeSurfaces(id,zone=id) {
   const bank=textures(),atlas=makeAtlas(id,zone);
@@ -84,36 +134,16 @@ export function makeSurfaces(id,zone=id) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.263,0.63,0.107))),0.20);
     `);
   };
-  const detail=detailResources(bank);
+  const detail=detailResources(bank,zone);
+  retainCore(bank,detail);
   materials.ridge=materials.stone;
   decorateMaterials(materials,detail,id);
   const surfaces={materials,atlas,bank,ready:bank.ready,detail};
   if(zone>=2)siteMaterials(surfaces,zone);
+  for(const material of new Set(Object.values(materials)))shareArm(material);
   return surfaces;
 }
 
-// The RGB terrain mask stores lane coverage, baked contact darkening and
-// variable wetness/aggregate. Use the same signed distance for impact sounds.
-const roadRects=[
-  [[0,0,6.8,88],[-29,28,37,4.9],[33,41,35,5.3],[5,-6,61,5],[40,-39,33,5.3],[-34,-46,33,5],[-43,0,4.8,54],[45,-1,5.2,50],[34,54,12.8,12.8],[0,57,13,7],[9,-60,17,6]],
-  [[0,0,80,83]],
-  [[0,0,6.7,78],[2,-4,60,5.9],[-2,31,55,4.82],[-2,-36,54,4.91],[-37,53,11.4,11.4],[-31,2,5.13,47],[36,1,4.94,52]],
-  [[0,0,5.61,52],[-17,18,21.5,4.17],[23,9,24.8,4.6],[-31,-15,9.91,11.1],[31,-12,10.71,11.3],[-38,7,3.72,28],[40,-4,3.29,36],[0,-36,46,4.34],[0,42,18,4.1]],
-  [[0,0,49,49]],[[0,0,54,54]]
-];
-function roadDistance(id,x,z) {
-  let best=Infinity;
-  for(const t of roadRects[id]){
-    const dist=Math.max(Math.abs(x-t[0])-t[2],Math.abs(z-t[1])-t[3]);
-    if(dist<best)best=dist;
-  }
-  return best;
-}
-export function terrainAt(id,x,z) {
-  if((id===1||id===4)&&Math.max(Math.abs(x),Math.abs(z))>(id===4?45.8:74))return 'water';
-  if(id===5&&Math.abs(x)>8.5&&Math.abs(x)<9.51)return 'metal';
-  return roadDistance(id,x,z)<=0?'concrete':'dirt';
-}
 function makeMask(id,extent,boxes,interior) {
   const n=768,scale=n/(extent*2),pixels=new Uint8Array(n*n*4);
   const rng=randomSequence(6895);
@@ -164,7 +194,7 @@ function makeMask(id,extent,boxes,interior) {
 
 export function makeGround(root,id,surfaces,boxes,interior,zone=id) {
   const bank=surfaces.bank,a=bank.asphalt_02,s=bank.sandy_gravel_02;
-  const extent=[116,73.8,124,112,45.8,82][zone];
+  const extent=[116,73.8,124,112,45.8,82,136,112][zone];
   const mask=makeMask(zone,extent,boxes,interior);
   if(zone>=2&&zone!==4){
     siteGround(root,surfaces,zone,mask,extent);

@@ -31,6 +31,6 @@ try{
  const after=await get();assert.equal(after.gear.length,4);
  await p.reload();assert.deepEqual(after,await get());await click('play');await p.waitForFunction(()=>dev.g&&!dev.loading,null,{timeout:48000});
  const actual=await p.evaluate(()=>[dev.g.maxArmor,dev.g.maxGrenades,dev.g.has(7)]);
- assert.deepEqual(actual,[115,5,true]);await p.keyboard.press('Digit6');await wait(420);assert.equal(await p.evaluate(()=>dev.g.drone.bomb),2);
+ assert.deepEqual(actual,[115,5,true]);await p.keyboard.press('KeyT');await wait(420);assert.equal(await p.evaluate(()=>dev.g.drone.bomb),2);
  assert.deepEqual(errors,[]);console.log('Store, all memberships, pass, persistence, rewards and three equipped items passed.')
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

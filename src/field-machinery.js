@@ -57,6 +57,9 @@ export function gantry(ctx,x,z,width,height,col) {
     for(const b of [-1,1]) {
       const zz=z+b*2.84;
       const leg=physics.add(xx,h*.5,zz,1.06,h,1.1,'metal',218);
+      physics.sections(leg,[[xx,0,zz,1.46,1.76],[xx,.5,zz,1.46,1.76],
+        [xx,.5,zz,1.27,1.66],[xx,.764,zz,1.27,1.66],[xx,.99,zz,1,1.49],
+        [xx,2.326,zz,.99,1.19],[xx-a*.63,h,z+b*1.46,.91,1.02]]);
       leg.group=group;supports.push(leg);
       own(leg,()=>{
         box(xx,.25,zz,1.46,.5,1.76,0xbeb9a6,'concrete');
@@ -117,6 +120,7 @@ export function gantry(ctx,x,z,width,height,col) {
 export function tank(ctx,x,z,r,h,col,number) {
   const {g,physics}=ctx,{disc,pipe,box,card}=g;
   const shell=physics.add(x,h*.5,z,r*1.75,h,r*1.75,'metal',315);
+  physics.lathe(shell,x,z,[[0,r+.27],[.5,r+.27],[.5,r],[h,r],[h+.6,r*.35],[h+.695,r*.35]],20);
   g.own(shell,()=>{
     disc(x,.25,z,r+.27,.5,0xc1b8a3,'concrete',20);
     disc(x,h*.5+.2,z,r,h-.4,col,'metal',20);

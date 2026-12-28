@@ -1,14 +1,11 @@
-import {chromium} from 'playwright-core';
-import {resolve} from 'node:path';import {mkdir} from 'node:fs/promises';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
-const b=await chromium.launch({channel:'msedge',headless:true});
-const p=await b.newPage({viewport:{width:1440,height:810}});await mkdir('tests/v2',{recursive:true});
-const errors=[];
-p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});p.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,900));console.log(errors.at(-1))}});
-const run=fn=>p.evaluate(fn),wait=n=>p.waitForTimeout(n);
-const shot=async id=>{await wait(150);await p.screenshot({path:'tests/v2/'+id+'.jpg',quality:93})};
-const click=act=>p.locator('[data-act="'+act+'"]').first().click({timeout:16000});
+import {background} from './background.mjs';
+import {mkdir} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+await mkdir('tests/v2',{recursive:true});
+await background(async({page:p,run,action:click})=>{
+const shot=async id=>{await p.waitForTimeout(150);await p.screenshot({path:'tests/v2/'+id+'.jpg',quality:93})};
 async function start(mode,map=0,level=1,chapter=0){
- await p.evaluate(([mode,map,level,chapter])=>{document.exitPointerLock();dev.frozen=false;dev.menu();Object.assign(dev.p,{mode,map,level,chapter,teamGoal:20,teamSize:6,quality:3,hints:0,showFps:0,sound:0,music:0,actor:4,suit:4,head:3,vest:4});dev.menu()},[mode,map,level,chapter]);
+ await p.evaluate(([mode,map,level,chapter])=>{dev.frozen=false;dev.menu();Object.assign(dev.p,{mode,map,level,chapter,teamGoal:20,teamSize:6,quality:3,hints:0,showFps:0,sound:0,music:0,actor:4,suit:4,head:3,vest:4});dev.menu()},[mode,map,level,chapter]);
  await click('play');await p.waitForFunction(()=>dev.g&&!dev.loading,null,{timeout:80000});
  await run(()=>{
   dev.frozen=true;
@@ -22,16 +19,16 @@ async function start(mode,map=0,level=1,chapter=0){
  console.log('started',mode,map,await run(()=>g.field.name))
 }
 try{
- await p.addInitScript(()=>{let seed=71713;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)});
- await p.goto(pathToFileURL(resolve('tests/debug.html')).href,{timeout:90000});
+ await run(()=>{let seed=71713;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)});
+
  await start(3,0);
  await run(()=>{inp.aim=true;inp.down.add('KeyQ');tap('KeyQ',33)});
  assert(await run(()=>g.lean<-.94&&!g.drone&&g.camera.position.x<g.pos.x-.34));await shot('left');
  await run(()=>{inp.down.clear();inp.down.add('KeyE');tap('KeyE',32)});
  assert(await run(()=>g.lean>.94&&g.camera.position.x>g.pos.x+.34));await shot('right');
- await run(()=>{inp.reset();s(26);tap('Digit6',72)});
+ await run(()=>{inp.reset();s(26);tap('KeyT',72)});
  assert(await run(()=>g.drone&&g.body.root.visible&&g.body.root.position.distanceTo(g.pos)<.02));await shot('drone');
- await run(()=>{tap('Digit6');reset();g.pitch=-.38;s(2);tap('KeyT',133);g.pitch=-.17;s(2)});
+ await run(()=>{tap('KeyT');reset();g.pitch=-.38;s(2);tap('Digit6',133);g.pitch=-.17;s(2)});
  assert(await run(()=>g.smoke.fields.length>0&&g.smoke.blocks(g.camera.position,g.smoke.fields[0].center)));await shot('smoke');
  await run(()=>fast(470));assert.equal(await run(()=>g.smoke.fields.length),0);
  await start(4,Number(process.argv[2]||0),2);
@@ -71,6 +68,6 @@ try{
    near(g.exit.pos);fast(112,true);return {path,end:g.end?.win,unlocked:g.profile.unlocked}
   });console.log('story',out);assert(out.end);
  }
- assert.deepEqual(errors,[]);console.log('All V2 combat modes passed');
+ console.log('Team modes, smoke, campaign, explosives and eight waves passed');
 }catch(e){await shot('mode-error').catch(()=>{});throw e}
-finally{await b.close()}
+});

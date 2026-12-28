@@ -81,7 +81,7 @@ export class Echo{
   this.material.uniforms.fade.value=clamp(this.ttl*1.3)*.89;
   for(const e of g.director.units){
    const d=e.pos.distanceTo(this.center);
-   if(d<range&&d<(g.has(2)?36:28)&&e.hp>0&&!this.hits.has(e)){
+   if(d<range&&d<(g.has(2)?36:28)&&e.hp>0&&!this.hits.has(e)&&!g.smoke?.obscures?.(g.camera.position,e)){
     this.hits.add(e);e.spot=g.has(2)?11.5:6.5;g.audio.play('ping',0,e.pos,g.camera.position,g.yaw);
    }
   }

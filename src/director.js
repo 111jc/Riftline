@@ -1,8 +1,11 @@
+import {createTeamState,scoreTeamKill,advanceTeam} from './team-rules.js';
+import {supportsBots} from './room.js';
+const aiGuns=[{velocity:745,penetration:.48,range:95},{velocity:665,penetration:.55,range:95},{velocity:870,penetration:.72,range:110}];
 import * as T from 'three';
 import {createEnemy,createZombie} from './operators.js';
 import {shade} from './effects.js';
 import {clamp,rand,ease,labels,modes} from './data.js';
-import {Footprint,PatrolGrid} from './navigation.js';
+import {Footprint,PatrolGrid,PatrolScheduler} from './navigation.js';
 import {Outbreak} from './outbreak.js';
 const v=new T.Vector3(),u=new T.Vector3(),eye=new T.Vector3(),dest=new T.Vector3(),temp=new T.Vector3(),line=new T.Vector3();
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -19,12 +22,11 @@ export class Director{
   this.units=[];this.allies=[];this.actors=[];this.skill=tactics[game.level];
   this.wave=0;this.nextWave=0;this.defend=false;this.health=100;
   this.team=game.mode===4||game.mode===8;
-  this.points=[0,0];this.cap=game.mode===8?120:game.profile.teamGoal;
-  this.zone=0;this.zoneIn=45;this.contested=false;this.zoneTeam=-1;
+  Object.assign(this,createTeamState(game.mode,game.profile.teamGoal));
   this.nav=[];this.lastDeath=-1;this.lastVictim='';
   this.blue=game.field.teams[0];this.red=game.field.teams[1];
   if(game.mode===5){this.horde=new Outbreak(this);return}
-  const count=this.team?game.profile.teamSize:game.mode===2?10:[9,12,15,18,21][game.level];
+  const count=this.team?game.profile.teamSize:game.mode===2?10:supportsBots(game.mode)&&game.rules.bots?game.rules.bots:[9,12,15,18,21][game.level];
   for(let i=0;i<count;i++){
    const kind=i%4===2?1:i%5===3?2:0;
    const e=this.make(kind);
@@ -35,25 +37,33 @@ export class Director{
     const sites=game.field.enemies;
     const a=sites[Math.floor(i*sites.length/count)];
     this.spawn(e,a);
-    if(i&&this.units.some(b=>b!==e&&b.pos.distanceTo(e.pos)<.4))game.field.move(e.pos,rand(1.5,2.5),1,.31,1.79,.41)
+    if(i&&this.units.some(b=>b!==e&&b.pos.distanceTo(e.pos)<.7)){
+     for(let n=0;n<16;n++){
+      e.pos.set(a[0],0,a[1]);const angle=n*2.4;
+      game.field.move(e.pos,Math.cos(angle)*1.63,Math.sin(angle)*1.63,.31,1.79,.41);
+      if(this.actors.every(b=>b===e||b.pos.distanceTo(e.pos)>.86))break;
+     }
+     e.home.copy(e.pos);
+    }
    }
   }
   if(this.team){
    game.pos.set(this.blue[0][0],0,this.blue[0][1]);game.protection=1.75;
    this.nav=[0,1,2,3,4].map(()=>new PatrolGrid(game.field,this.foot));
+    this.patrol=new PatrolScheduler(this.nav);
   }
  }
  make(variant,team=0,zombie=false){
   const g=this.g,model=zombie?createZombie(g.scene,variant):createEnemy(g.scene,variant,team);
   const list=team?this.allies:this.units;
-  const e={model,pos:model.root.position,variant,team,zombie,hp:0,shade:shade(g.scene,1.4,1.1,.89),yaw:0,id:list.length,home:vec(),memory:vec(),intent:vec(),died:-99,respawn:0};
+  const e={model,pos:model.root.position,variant,team,zombie,hp:0,kills:0,deaths:0,shade:shade(g.scene,1.4,1.1,.89),yaw:0,id:list.length,home:vec(),memory:vec(),intent:vec(),died:-99,respawn:0};
   e.shade.visible=model.root.visible=false;list.push(e);this.actors.push(e);return e;
  }
  spawn(e,point){
   const p=e.pos;
   p.set(point[0],0,point[1]);p.y=this.g.field.floor(p.x,p.z,.4,.3);e.home.copy(p);
   e.model.root.visible=e.shade.visible=true;
-  const mult=(!this.team&&this.g.level>=2)?1.12:1;
+  const mult=((!this.team&&this.g.level>=2)?1.12:1)*(this.g.rules?.enemyHP??1);
   const hp=[92,155,82][e.variant]*mult;
   e.armor=e.maxArmor=[42,72,24][e.variant]*mult;e.fleshMax=hp-e.armor;
   e.prevHp=hp;e.cracked=-8;e.brace=e.flash=e.stagger=0;e.punch=1;e.feedbackUntil=-1;
@@ -62,6 +72,7 @@ export class Director{
    dir:Math.random()<.5?-1:1,turn:rand(.55,1.7),yaw:e.team?0:Math.PI,fire:rand(.73,1.65)*this.skill.alert,
    burst:0,speed:0,aimPitch:0,stuck:0,attacking:false,target:null,attack:0,died:-99,strafeTime:0,respawn:0,nextGrenade:rand(6,11)});
   e.model.root.rotation.y=e.yaw;
+  e.deferred=e.gaitDistance=0;e.model.resetGait?.();
  }
  get alive(){let n=0;for(let e of this.units)n+=e.hp>0;return n}
  startWave(){
@@ -89,27 +100,35 @@ export class Director{
   return spot;
  }
  score(team,source){
-  if(this.g.mode===4)this.points[team]++;
+  scoreTeamKill(this,this.g.mode,team);
   if(source)this.lastVictim=source;
   this.lastDeath=this.g.time;
  }
- playerDown(){
+ playerDown(friendly=false){
   if(this.g.respawn>0)return;
-  this.score(0,'干员阵亡');this.g.respawn=.85;this.g.stats.deaths++;
+  if(!friendly)this.score(0,'干员阵亡');this.g.respawn=this.g.rules.respawn;this.g.stats.deaths++;
   this.g.audio.play('hurt');
  }
  damage(e,dmg,head=false,contact=null,direction=null,author=null){
-  if(!e||e.hp<=0||e.safety>0||(!author&&e.team))return;
+  if(!e||e.hp<=0||e.safety>0)return;
+  const friendly=(author?.team??1)===e.team;
+  if(friendly){
+   if(!this.g.rules?.friendly)return;
+   dmg*=this.g.rules.friendly;
+   if(!author)this.g.msg('注意友军  ·  误伤队友',1.3)
+  }
   const g=this.g,prior=e.armor,actual=Math.min(dmg,e.hp);
   e.prevHp=e.hp;e.hitDelay=g.time+.29;e.hp=Math.max(0,e.hp-dmg);e.armor=Math.max(0,prior-dmg);e.hit=1;e.alarm=11;e.spot=2;
   const broken=prior>0&&e.armor===0;
   if(broken)e.cracked=g.time;
-  if(!author)g.markHit(e,head,actual,prior>0,broken,contact,direction);
+  if(!author&&!friendly)g.markHit(e,head,actual,prior>0,broken,contact,direction);
   else if(contact)g.fx.strike(contact,direction,prior?'plate':'hit');
   if(e.hp<=0){
+   e.deaths=(e.deaths||0)+1;
+   if(!friendly&&author?.id!=null)author.kills=(author.kills||0)+1;
    e.hp=0;e.death=.001;e.died=g.time;e.shoot=0;e.target=null;
-   if(this.team){e.respawn=rand(1,1.6);this.score(e.team?0:1,e.team?'队友阵亡':'红队减员')}
-   if(!author){
+   if(this.team){e.respawn=g.rules.respawn===.85?rand(1,1.6):g.rules.respawn;if(!friendly)this.score(e.team?0:1,e.team?'队友阵亡':'红队减员')}
+   if(!author&&!friendly){
     g.stats.kills++;if(head)g.stats.heads++;
     if(g.mode!==3)g.stats.bounty+=e.zombie?(head?4:2):(head?18:12);
    }
@@ -148,25 +167,15 @@ export class Director{
  fire(e,aiming,d){
   const g=this.g,pos=e.pos,level=e.team?1:g.level,target=e.target,sk=tactics[level];
   const muzzle=e.model.getMuzzle();e.shoot=1;e.spot=Math.max(1.45,e.spot);e.safety=0;
-  g.fx.muzzle(muzzle);g.audio.play('enemy',[0,4,2][e.variant],pos,g.camera.position,g.yaw);
+  g.fx.muzzle(muzzle,e.model);g.audio.play('enemy',[0,4,2][e.variant],pos,g.camera.position,g.yaw);
   const mobility=target===g?(g.slide>0?.49:g.sprinting?.7:g.car?1.22:1):1;
   const chance=clamp((sk.aim+(e.variant===2?.12:0))*(1-clamp((d-8)/(90+level*11),0,.52))*mobility,.09,.91);
   const hit=Math.random()<chance;
   const end=aiming.clone();
   if(!hit)end.add(vec(rand(.49,1.85)*e.dir,rand(-1.36,1.22),rand(-1.3,1.3)));
   const dir=end.clone().sub(muzzle),dist=dir.length();dir.normalize();
-  const wall=g.cover(muzzle,dir,hit?dist-.15:dist+17);
-  g.fx.tracer(muzzle,wall?.point||end,true);
-  if(wall){
-   g.fx.burst(wall.point,wall.normal,wall.kind==='car'?'metal':wall.kind,4);
-   if(wall.kind==='car')wall.target.hp=Math.max(0,wall.target.hp-7);
-   if(wall.box&&Math.random()<.43)g.field.damage(wall,12,dir);
-  }else if(hit&&!g.smoke.blocks(muzzle,aiming)){
-   const amount=[8.4,9.5,19][e.variant]*sk.damage;
-   if(target===g.sites[0])this.health=Math.max(0,this.health-1.66);
-   else if(target===g)g.hurt(amount,pos);
-   else this.damage(target,amount*1.96,false,end,dir,e);
-  }
+  const amount=[8.4,9.5,19][e.variant]*sk.damage;
+  g.ballistics.launch(muzzle,dir,muzzle,aiGuns[e.variant],amount,0,false,e);
   if(--e.burst<=0)e.fire=rand(1.05,1.91)*(e.variant===2?1.64:1)*sk.pace;
   else e.fire=rand(.133,.215)*(level>=3?.79:1);
  }
@@ -184,9 +193,12 @@ export class Director{
   g.field.move(p,drive.x*dt,drive.z*dt,.305,1.79,.44);
   p.y=Math.max(g.field.floor(p.x,p.z,p.y+.04,.3),p.y-dt*7);
   const distance=Math.hypot(p.x-x,p.z-z);
+  // Accumulate the realised path across bounded physics slices and LOD
+  // skips. The desired speed can be nonzero while the feet are blocked.
+  e.gaitDistance+=distance;
   e.stuck=distance<.18*dt&&drive.lengthSq()>.4?e.stuck+dt:0;
   e.speed=ease(e.speed,clamp(distance/(dt*3.6)),10,dt);
-  if(!e.team&&g.car&&Math.abs(g.car.speed)>4&&p.distanceTo(g.car.pos)<g.car.radius+.61)this.damage(e,210);
+  if((!e.team||g.rules.friendly)&&g.car&&Math.abs(g.car.speed)>4&&p.distanceTo(g.car.pos)<g.car.radius+.61)this.damage(e,210);
  }
  present(e,dt){
   const p=e.pos,g=this.g;
@@ -196,9 +208,15 @@ export class Director{
   e.shade.visible=dist<1400;
   // Keep simulation full-rate and stagger distant skeletal poses.
   e.deferred=(e.deferred||0)+dt;
-  if(e.hp>0&&!e.hit&&!e.shoot&&dist>900&&g.ads<.5&&e.deferred<(dist>2600?.095:.05))return;
-  e.model.update(e.deferred,{time:g.time,speed:e.speed,shoot:e.shoot,hit:e.hit*e.punch,stagger:e.stagger,death:e.death,aimPitch:e.aimPitch,attack:e.attack||0});
-  e.deferred=0;
+  if(g.deferPose)return;
+  if(e.hp>0&&!e.hit&&!e.shoot&&!e.attack&&dist>900&&g.ads<.5){
+   const far=dist>2600,moving=e.gaitDistance>.0005;
+   const interval=moving?(far?.061:.033):(far?.116:.071);
+   if(e.deferred<interval&&e.gaitDistance<(far?.116:.069))return;
+  }
+  e.model.update(e.deferred,{time:g.time,speed:e.speed,travel:e.gaitDistance,aiming:e.los,
+   shoot:e.shoot,hit:e.hit*e.punch,stagger:e.stagger,death:e.death,aimPitch:e.aimPitch,attack:e.attack||0});
+  e.deferred=e.gaitDistance=0;
  }
  prepare(e,dt){
   e.hit=Math.max(0,e.hit-dt*5);e.shoot=Math.max(0,e.shoot-dt*9);
@@ -210,14 +228,21 @@ export class Director{
   const g=this.g,t=g.time,base=g.sites[0].pos,person=g.targetPos();
   const securing=g.op?.securing;
   const goal=securing?g.sites[g.op.target].pos:this.defend?base:person;
-  this.grid.update(goal,dt);
-  if(this.team){
-   for(let i=0;i<3;i++)this.nav[i].update(g.sites[i].pos,dt);
+  if(!this.team)this.grid.update(goal,dt);
+  else if(g.mode===8)this.nav[this.zone].update(g.sites[this.zone].pos,dt);
+  else{
+   const targets=this.patrol.targets;
+   targets.fill(null);
+   // Team deathmatch begins on three lanes, then switches to pursuit.
+   // The general player-following field is never queried by team agents.
+   if(t<=19)for(let i=0;i<3;i++)targets[i]=g.sites[i].pos;
    for(let side=0;side<2;side++){
+    if(t<=19&&!this.nav[3+side].used)continue;
     const foes=side?this.units:this.allies;
     const focus=foes.find(e=>e.hp>0);
-    this.nav[3+side].update(focus?.pos||person,dt)
+    targets[3+side]=focus?.pos||person;
    }
+   this.patrol.update(dt);
   }
   for(const e of this.actors){
    if(!e.model.root.visible)continue;
@@ -239,6 +264,11 @@ export class Director{
    if(e.target===g)dest.copy(person);
    else if(e.target)dest.copy(e.target.pos).y+=1.21;
    else dest.copy(goal);
+   // A cloud can open between two target-acquisition pulses. Check it
+   // before firing another shot from an already queued burst.
+   if(e.los&&g.smoke.fields?.length&&g.smoke.blocks(eye,dest)){
+    e.los=false;e.target=null;e.burst=0;e.clock=0;
+   }
    v.copy(dest).sub(eye);
    const d=v.length();v.normalize();
    e.aimPitch=e.los?Math.asin(clamp(v.y,-1,1)):0;
@@ -298,18 +328,11 @@ export class Director{
  }
  updateScore(dt){
   const g=this.g;
-  if(g.mode===8){
-   this.zoneIn-=dt;
-   if(this.zoneIn<=0){this.zoneIn=45;this.zone=(this.zone+1)%3;g.msg('热点转移至 '+labels[this.zone]);g.audio.play('ping')}
-   const active=g.sites[this.zone].pos,at=[false,!g.respawn&&active.distanceTo(g.pos)<6];
-   for(const e of this.actors)if(e.hp>0&&active.distanceTo(e.pos)<6)at[e.team]=true;
-   this.contested=at[0]&&at[1];this.zoneTeam=at[0]===at[1]?-1:at[1]?1:0;
-   if(this.zoneTeam!==-1)this.points[this.zoneTeam]+=dt;
-  }
-  if(Math.max(...this.points)>=this.cap||g.time>=modes[g.mode].secs){
-   const [red,blue]=this.points.map(n=>Math.min(this.cap,Math.floor(n)));
-   const draw=red===blue;
-   g.finish(blue>red, (draw?'双方战平':blue>red?'蓝队获胜':'红队获胜')+'　'+blue+' ∶ '+red);
+  const result=advanceTeam(this,{mode:g.mode,dt,time:g.time,duration:g.duration,sites:g.sites,actors:this.actors,player:g});
+  if(result.rotated){g.msg('热点转移至 '+labels[this.zone]);g.audio.play('ping')}
+  if(result.ended){
+   const {winner,red,blue}=result;
+   g.finish(winner===1,(winner<0?'双方战平':winner===1?'蓝队获胜':'红队获胜')+'　'+blue+' ∶ '+red);
   }
  }
  dispose(){for(let e of this.actors){e.model.dispose();e.shade.geometry.dispose();e.shade.material.dispose()}}

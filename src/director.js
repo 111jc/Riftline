@@ -1,6 +1,9 @@
 import {createTeamState,scoreTeamKill,advanceTeam} from './team-rules.js';
 import {supportsBots} from './room.js';
 const aiGuns=[{velocity:745,penetration:.48,range:95},{velocity:665,penetration:.55,range:95},{velocity:870,penetration:.72,range:110}];
+// Keep the existing AI classes, weapon families, health and damage. The
+// mission outfit is cosmetic. No NPC gains the local player's active skill.
+const uniforms=[[0,6,7,3,1,12,13,10],[2,8,5,14],[4,9,11]];
 import * as T from 'three';
 import {createEnemy,createZombie} from './operators.js';
 import {shade} from './effects.js';
@@ -19,6 +22,9 @@ const tactics=[
 export class Director{
  constructor(game){
   this.g=game;this.foot=new Footprint(game.field);this.grid=new PatrolGrid(game.field,this.foot);
+  // Render-only foot contacts query the current field, never write movement
+  // or collision state. The small radius probes the sole's visible contact.
+  this.visualGroundAt=(x,z,topY)=>this.g.field.floor(x,z,topY,.002);
   this.units=[];this.allies=[];this.actors=[];this.skill=tactics[game.level];
   this.wave=0;this.nextWave=0;this.defend=false;this.health=100;
   this.team=game.mode===4||game.mode===8;
@@ -54,8 +60,12 @@ export class Director{
   }
  }
  make(variant,team=0,zombie=false){
-  const g=this.g,model=zombie?createZombie(g.scene,variant):createEnemy(g.scene,variant,team);
-  const list=team?this.allies:this.units;
+  const g=this.g,list=team?this.allies:this.units;
+  const pool=uniforms[variant]||uniforms[0];
+  const index=list.filter(e=>e.variant===variant).length+team*3;
+  const model=zombie?createZombie(g.scene,variant):createEnemy(g.scene,variant,team,{
+   actor:pool[index%pool.length],camera:g.camera,autoLOD:true,lod:'far'
+  });
   const e={model,pos:model.root.position,variant,team,zombie,hp:0,kills:0,deaths:0,shade:shade(g.scene,1.4,1.1,.89),yaw:0,id:list.length,home:vec(),memory:vec(),intent:vec(),died:-99,respawn:0};
   e.shade.visible=model.root.visible=false;list.push(e);this.actors.push(e);return e;
  }
@@ -72,7 +82,7 @@ export class Director{
    dir:Math.random()<.5?-1:1,turn:rand(.55,1.7),yaw:e.team?0:Math.PI,fire:rand(.73,1.65)*this.skill.alert,
    burst:0,speed:0,aimPitch:0,stuck:0,attacking:false,target:null,attack:0,died:-99,strafeTime:0,respawn:0,nextGrenade:rand(6,11)});
   e.model.root.rotation.y=e.yaw;
-  e.deferred=e.gaitDistance=0;e.model.resetGait?.();
+  e.deferred=e.gaitDistance=e.stepX=e.stepZ=0;e.throwAt=null;e.model.resetGait?.();
  }
  get alive(){let n=0;for(let e of this.units)n+=e.hp>0;return n}
  startWave(){
@@ -196,6 +206,7 @@ export class Director{
   // Accumulate the realised path across bounded physics slices and LOD
   // skips. The desired speed can be nonzero while the feet are blocked.
   e.gaitDistance+=distance;
+  e.stepX=(e.stepX||0)+p.x-x;e.stepZ=(e.stepZ||0)+p.z-z;
   e.stuck=distance<.18*dt&&drive.lengthSq()>.4?e.stuck+dt:0;
   e.speed=ease(e.speed,clamp(distance/(dt*3.6)),10,dt);
   if((!e.team||g.rules.friendly)&&g.car&&Math.abs(g.car.speed)>4&&p.distanceTo(g.car.pos)<g.car.radius+.61)this.damage(e,210);
@@ -209,14 +220,28 @@ export class Director{
   // Keep simulation full-rate and stagger distant skeletal poses.
   e.deferred=(e.deferred||0)+dt;
   if(g.deferPose)return;
-  if(e.hp>0&&!e.hit&&!e.shoot&&!e.attack&&dist>900&&g.ads<.5){
+  if(e.hp>0&&!e.hit&&!e.shoot&&!e.attack&&e.throwAt==null&&dist>900&&g.ads<.5){
    const far=dist>2600,moving=e.gaitDistance>.0005;
    const interval=moving?(far?.061:.033):(far?.116:.071);
    if(e.deferred<interval&&e.gaitDistance<(far?.116:.069))return;
   }
-  e.model.update(e.deferred,{time:g.time,speed:e.speed,travel:e.gaitDistance,aiming:e.los,
+  const c=Math.cos(e.yaw),s=Math.sin(e.yaw),dx=e.stepX||0,dz=e.stepZ||0,d=Math.hypot(dx,dz);
+  const v=e.presentation??={};
+  Object.assign(v,{time:g.time,speed:e.speed,travel:e.gaitDistance,groundAt:this.visualGroundAt,aiming:e.los,
    shoot:e.shoot,hit:e.hit*e.punch,stagger:e.stagger,death:e.death,aimPitch:e.aimPitch,attack:e.attack||0});
-  e.deferred=e.gaitDistance=0;
+  if(!e.zombie){
+   if(e.hp<=0)e.throwAt=null;
+   v.physical=v.armed=true;
+   if(d>.00001){v.forward=-(dx*s+dz*c)/d;v.strafe=(dx*c-dz*s)/d}
+   else if(!e.speed)v.forward=v.strafe=0;
+   v.throwType='frag';v.throwProgress=e.throwAt==null?0:clamp((g.time-e.throwAt)/2,.0001,1);
+  }
+  e.model.update(e.deferred,v);
+  if(e.throwAt!=null){
+   if(v.throwProgress>=.538&&!e.thrown){e.thrown=true;g.enemyGrenade(e,e.throwGoal)}
+   if(v.throwProgress>=1)e.throwAt=null;
+  }
+  e.deferred=e.gaitDistance=e.stepX=e.stepZ=0;
  }
  prepare(e,dt){
   e.hit=Math.max(0,e.hit-dt*5);e.shoot=Math.max(0,e.shoot-dt*9);
@@ -274,7 +299,7 @@ export class Director{
    e.aimPitch=e.los?Math.asin(clamp(v.y,-1,1)):0;
    u.set(0,0,0);
    if(e.los){
-    if(e.fire<=0&&t>(this.team?1.32:master?1.85:3.2)&&!e.brace){
+    if(e.fire<=0&&e.throwAt==null&&t>(this.team?1.32:master?1.85:3.2)&&!e.brace){
      if(!e.burst)e.burst=e.variant===2?1:e.variant===1?5:master?4:3;
      this.fire(e,dest,d);
     }
@@ -283,7 +308,8 @@ export class Director{
     const side=e.dir*(master?.92:.55);
     u.set(v.x*walk-v.z*side,0,v.z*walk+v.x*side).multiplyScalar((e.burst&&!master?.62:e.variant===2?.83:1.61)*skill.move);
     if(master&&e.target===g&&e.variant===0&&d>9&&d<24&&t>e.nextGrenade&&t>(this.grenadeAfter||0)){
-     g.enemyGrenade(e,person);e.nextGrenade=t+16;this.grenadeAfter=t+(g.level===4?6.8:10.5);
+     e.throwAt=t;e.throwGoal=person.clone();e.thrown=false;e.burst=0;
+     e.nextGrenade=t+16;this.grenadeAfter=t+(g.level===4?6.8:10.5);
     }
    }
    const mustPush=securing&&g.mode===7&&(e.id%3!==0||this.alive<3);
@@ -309,6 +335,7 @@ export class Director{
      u.set(e.home.x+Math.cos(a)*2.6-p.x,0,e.home.z+Math.sin(a)*2.5-p.z).clampLength(0,master?1.7:.85);
     }
    }
+   if(!e.los&&!e.team&&!mustPush)g.skill?.divert?.(e,u);
    if(e.stuck>.5){u.applyAxisAngle(temp.set(0,1,0),e.dir*1.35);if(e.stuck>1.05){e.dir*=-1;e.stuck=0}}
    const yaw=e.los?Math.atan2(-v.x,-v.z):Math.atan2(-u.x,-u.z);
    e.yaw+=Math.atan2(Math.sin(yaw-e.yaw),Math.cos(yaw-e.yaw))*Math.min(1,dt*(master?14:9));

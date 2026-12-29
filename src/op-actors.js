@@ -1,6 +1,7 @@
-// Stable wardrobe indices. Keep the Chinese labels independent of geometry and
-// material imports so menus can show them before a WebGL context is created.
-export const actors=['凌川','霜翎','铁岭','夜枭','岚影','深潜'];
+import {V4_LIST} from './v4/catalog.js';
+// A role distinguishes outfits of the same identity in the lobby, squad
+// list and network selector without importing rendering assets.
+export const actors=Object.freeze(V4_LIST.map(({name,role})=>name+' · '+role));
 export const suits=['荒漠沙砾','林地苔绿','夜行石墨','雪原白桦','海岸蓝灰','赤岩救援','城市数码','极光青杉'];
 export const vests=['无防弹衣','轻型软甲','战术插板背心','重型防弹衣','全护防爆甲'];
 export const heads=['干员原装','战术软帽','快挂头盔','夜视头盔','防毒面罩','防爆面屏','潜伏兜帽','不戴头盔'];

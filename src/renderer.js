@@ -138,6 +138,10 @@ export class Screen{
   }
  }
  async warmup(g){
+  // The first simulation step can request higher detail before the entry
+  // frame. Wait for those swaps before Three captures its material set.
+  // Its parallel shader poll cannot follow a disposed face material.
+  await Promise.all([g.body?.pending,...(g.director?.actors||[]).map(e=>e.model.pending)]);
   const fx=g.fx,p=g.camera.position.clone().addScaledVector(g.aim,4),up=new T.Vector3(0,1,0);
   fx.burst(p,up,'metal',10);fx.burst(p,up,'concrete',6);
   fx.muzzle(p);fx.weapon(g.arms.muzzle,false);fx.update(.002);
@@ -231,7 +235,7 @@ export class Screen{
     if(covered)g.smoke.basic?.draw(r,g);
    }
   }finally{if(covered)g.smoke.restoreActors?.()}
-  if(!g.car&&!g.drone){
+  if(!g.car&&!g.drone&&!g.following){
    const cover=g.field.ray(g.camera.position,this.lightDir,65);
    g.handFactor+=((cover?.box?.kind==='glass'?.54:cover?.14:1)-g.handFactor)*Math.min(raw*12,1);
    g.handLight.intensity=g.handBase*g.handFactor;

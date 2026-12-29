@@ -1,4 +1,6 @@
-# Riftline 3.2.2 开发说明
+# Riftline 4.0.0 开发说明
+
+当前工作区包含 [V4 干员整合](V4.md)。直接构建游戏使用 `assets/v4` 中的预处理数据。重新减面、验证合并模型时需要另行安装 `tools/v4` 的依赖。
 
 ## 3.2.2 近景设备
 
@@ -15,14 +17,14 @@
 
 ## 构建与交付
 
-源码使用 Node.js 25、npm、ES 模块和 esbuild。先在源码目录执行 `npm ci`。下面的命令相互独立，Windows 打包前应先构建网页。
+源码使用 Node.js 25、npm、ES 模块和 esbuild。先在源码目录依次执行 `npm ci` 和 `npm ci --prefix tools/v4`。下面的命令相互独立，Windows 打包前应先构建网页。
 
 | 命令 | 产物或用途 |
 | --- | --- |
 | `npm run build` | 生成单文件断层行动.html，运行时无需服务器 |
 | `npm run release-asset` | 额外生成供更新通道使用的 Riftline.html |
 | `./tools/package-windows.ps1 -Dist` | 编译桌面启动器，写入 dist 目录下的 Windows 包、单文件和 SHA-256 摘要 |
-| `python tools/source-package.py` | 生成独立源码交付包，排除原始模型、下载缓存、录像与用户数据 |
+| `python tools/source-package.py` | 生成独立源码交付包，包含 V4 合并对照模型，排除原始素材包、下载缓存、录像与用户数据 |
 | `npm run preview:feedback` | 构建独立的音效与命中反馈试验场 |
 | `npm run maps:build` | 按地图布局重建服务端碰撞快照 |
 | `npm run arena` | 启动独立的同机多人测试房，见 [联机说明](MULTIPLAYER.md) |

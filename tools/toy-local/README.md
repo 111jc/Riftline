@@ -1,6 +1,6 @@
-# 断层行动 3.2.2 本地 Toy 候选
+# 断层行动 4.0.0 本地 Toy 候选
 
-[候选 ZIP](https://github.com/111jc/Riftline/releases/download/v3.2.2/Riftline-v3.2.2-Toy.zip) · [SHA-256 清单](https://github.com/111jc/Riftline/releases/download/v3.2.2/SHA256SUMS.txt) · [本地验收记录](VERIFICATION.md)
+[候选 ZIP](https://github.com/111jc/Riftline/releases/download/v4.0.0/Riftline-v4.0.0-Toy.zip) · [SHA-256 清单](https://github.com/111jc/Riftline/releases/download/v4.0.0/SHA256SUMS.txt) · [本地验收记录](VERIFICATION.md)
 
 这是用于本地验证的单机静态网页包。没有上传、登录、发动态或申请资格，也没有取得平台审核或上线结果。按本次给定的两个大小条件核对，根目录入口小于 1,000,000 字节，压缩包和解压后全部内容分别小于 50,000,000 字节。
 
@@ -12,21 +12,21 @@
 python -m http.server 9045 --bind 127.0.0.1
 ```
 
-在桌面版 Edge 或 Chrome 中打开 [本机试玩页](http://127.0.0.1:9045/)。结束后在终端按 Ctrl+C。服务只需要读取本机文件，不依赖互联网、账号、云存档或外部 API。不要双击解压后的 index.html，浏览器通常会限制 file 协议读取相邻二进制资源。直接双击游玩可使用原有的 [单文件版](https://github.com/111jc/Riftline/releases/download/v3.2.2/Riftline.html)。
+在桌面版 Edge 或 Chrome 中打开 [本机试玩页](http://127.0.0.1:9045/)。结束后在终端按 Ctrl+C。服务只需要读取本机文件，不依赖互联网、账号、云存档或外部 API。不要双击解压后的 index.html，浏览器通常会限制 file 协议读取相邻二进制资源。直接双击游玩可使用原有的 [单文件版](https://github.com/111jc/Riftline/releases/download/v4.0.0/Riftline.html)。
 
 建议横屏配合键盘、鼠标。进入对局后点击战场才请求锁定鼠标。若宿主没有开放指针锁定，可按住瞄准键拖动视角。Esc 可暂停和保存，F1 查看按键，F2 在自由训练选枪。浏览器对 Ctrl+W 等快捷键可能优先响应，可在按键设置里改用 C 蹲下。
 
 ## 与原版的关系
 
-- 输入来自已核验的 3.2.2 源码包，适配只在构建时处理副本。原版 Windows 包、源码包和两份 HTML 保持原哈希。
-- 沿用八图、九种单机玩法、164 个枪械与发射器槽位及十种近战选择。纹理、插图、画质分档、音频采样及枪械参数均保留。地图与设备数据采用分块无损压缩。
+- 直接读取本工程源码，适配只在构建时处理副本。原版 Windows 包、源码包和两份 HTML 保持原哈希。
+- 沿用八图、九种单机玩法、164 个枪械与发射器槽位及十种近战选择。近景复用中景模型，高精度表面使用标准贴图，任务装在运行时生成。桌面版与单文件版使用完整画质。地图与设备数据采用分块无损压缩。
 - 根目录只有入口、样式、脚本、许可文本和资源子目录。游戏内部编译数据以二进制块加载，须与游戏一起使用，不提供单独模型库。
 - 去掉 Windows 更新通道、关闭宿主页面的操作和人民币档位。补给站可免费领取本机行动币，无支付接口。保留装备、试射、开箱和本地进度。
 - 可在大厅底栏打开「版本与署名」。`credits.txt` 包含项目许可及第三方署名与许可文本，其中的原作 URL 仅供查阅。游戏不外跳、不会主动访问这些地址。
 
 ## 重建和验证
 
-需本项目已有的 Node.js、esbuild、Three.js、Lucide、Playwright Core、Python 3.11 以上、Edge，以及 3.2.2 原始发行文件。进入此目录执行以下命令。
+需本项目已有的 Node.js、esbuild、Three.js、Lucide、Playwright Core、Python 3.11 以上、Edge，以及准备好校验的三个 4.0.0 发行文件。进入此目录执行以下命令。
 
 ```powershell
 node build.mjs
@@ -34,7 +34,7 @@ node smoke.mjs
 python -X utf8 archive.py hashes
 ```
 
-`build.mjs` 检查原有文件摘要，仅从源码 ZIP 提取必要输入。按压缩包实际内容重新解压，验证文件清单和每项 SHA-256。`smoke.mjs` 在仅监听 127.0.0.1 的服务器上测试这份解压树，拒绝外部请求，不使用桌面键鼠、前台窗口或外放。`archive.py hashes` 仅在当前包通过测试后更新清单。
+`build.mjs` 读取工程源码并拆分静态资源。按压缩包实际内容重新解压，验证文件清单和每项 SHA-256。`smoke.mjs` 在仅监听 127.0.0.1 的服务器上测试这份解压树，拒绝外部请求，不使用桌面键鼠、前台窗口或外放。`archive.py hashes` 仅在当前包通过测试后更新清单。
 
 若要在本工程中直接查看已验收的解压树，可执行 `node serve.mjs`，再手动打开上面的本机试玩页。保留相同主机、端口和浏览器配置可以复用本地存档。
 

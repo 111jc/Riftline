@@ -2,6 +2,7 @@ import * as T from 'three';
 import {HALF, PI, TAU, vec, clamp, smooth, ramp, iron, cloth, uniform, rubber, glass, surface, tone} from './op-geometry.js';
 import {Tailor,createRig,lowerBody,bodyColors,plant} from './op-rig.js';
 import {Gait} from './op-gait.js';
+import {bendAbdomen,redistributeHipPitch} from './op-pose.js';
 import {operatorQuality,gearTier,linkTier} from './op-quality.js';
 import {dress} from './op-finish.js';
 
@@ -25,30 +26,105 @@ const swivel=new T.Quaternion();
 const rifleEnd=[-544,-633,-699];
 const isSide=s=>[0,HALF*s,0];
 
-// A loft between two rig points with deliberate changes of radius, so sleeves
-// have a shoulder cap, elbow crease and flared cuff rather than straight tubes.
-function anatomical(g,a,b,rows,m,n=10,fold=1.7){
-  const y=vec(b).sub(vec(a)),len=y.length();
-  const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),y.normalize());
-  g.under(a,q,h=>{
-    h.loft(rows.map(([t,x,z=x,ao=1])=>[t*len,0,0,x,z,ao]),m,n,.92,fold);
-  });
-}
 const along=(a,b,k)=>a.map((x,i)=>x*(1-k)+b[i]*k);
+// One continuously skinned sleeve. Use a rounded bend centreline and locally
+// compress the inner side of the elbow while preserving the outside volume.
+// Small asymmetric surface pleats are part of the geometry, not overlapping
+// tubes or a giant rigid joint sphere.
+function continuousSleeve(g,arm,c,bodyJoint,upperJoint,lowerJoint){
+  const origin=vec(arm.from).multiplyScalar(.001),elbow=vec(arm.bend).multiplyScalar(.001);
+  const a=vec(world(arm.from,arm.bend)),end=vec(world(arm.from,arm.hand));
+  const upperLength=a.length(),lowerLength=end.distanceTo(a);
+  const up=a.clone().normalize(),down=end.clone().sub(a).normalize();
+  const bisector=up.clone().add(down).normalize(),outside=up.clone().sub(down).normalize();
+  const side=up.clone().cross(down).normalize();
+  if(bisector.clone().cross(side).dot(outside)<0)side.negate();
+  const p=new T.Vector3(),d=new T.Vector3();
+  const weightAt=(x,y,z)=>{
+    p.set(x,y,z);d.copy(p).sub(origin);
+    const shoulder=d.dot(up);
+    if(shoulder<.09&&d.lengthSq()<.033)
+      return [bodyJoint,upperJoint,smooth(clamp((shoulder+.065)/.155))];
+    const crease=d.copy(p).sub(elbow).dot(bisector);
+    return [upperJoint,lowerJoint,smooth(clamp((crease+.075)/.15))];
+  };
+  const trim=Math.min(104,upperLength*.30,lowerLength*.32),from=a.clone().addScaledVector(up,-trim),to=a.clone().addScaledVector(down,trim);
+  const profiles=[],push=(v,r,bend=0)=>profiles.push({v,r,bend});
+  for(const [t,r] of [[-.22,43],[-.13,68],[.01,84],[.18,83],[.29,78],[.48,78],[.61,70],[.73,65]])
+    if(t*upperLength<upperLength-trim-5)push(up.clone().multiplyScalar(t*upperLength),r);
+  const steps=g.distant?5:g.tier===2?13:g.tier?9:7;
+  function curved(t){const u=1-t;return from.clone().multiplyScalar(u*u).addScaledVector(a,2*t*u).addScaledVector(to,t*t)}
+  for(let j=0;j<=steps;j++){
+    const t=j/steps;push(curved(t),64+2.3*Math.sin(Math.PI*t),Math.sin(Math.PI*t));
+  }
+  for(const [t,r] of [[.25,64],[.35,61],[.48,56],[.58,53],[.69,48],[.77,45],[.82,39]])
+    if(t*lowerLength>trim+5)push(a.clone().addScaledVector(down,t*lowerLength),r);
+  if(g.tier===2&&!g.distant){
+    for(let j=profiles.length-2;j>=0;j--){
+      const l=profiles[j],r=profiles[j+1];
+      if(l.bend>0||r.bend>0||l.v.distanceTo(r.v)<32)continue;
+      profiles.splice(j+1,0,{v:l.v.clone().lerp(r.v,.5),r:(l.r+r.r)*.5,bend:0});
+    }
+  }
+  const n=g.distant?7:12+g.tier*3,positions=[],indices=[],shades=[];
+  for(let i=0;i<profiles.length;i++){
+    const row=profiles[i],tangent=profiles[Math.min(i+1,profiles.length-1)].v.clone()
+      .sub(profiles[Math.max(i-1,0)].v).normalize();
+    const normal=tangent.clone().cross(side).normalize();
+    for(let j=0;j<n;j++){
+      const angle=j/n*TAU,cs=Math.cos(angle),sn=Math.sin(angle);
+      const inside=Math.max(0,-sn),foldStrength=row.bend*(.34+.66*inside);
+      const pleat=Math.sin(i*1.86+angle*2.3+.48*Math.sin(angle*3));
+      const wrinkle=(g.distant?1.3:3.5+g.tier*.65)*foldStrength*pleat+
+        (g.distant?.6:1.5)*Math.sin(i*.82+angle*3.1);
+      const radius=row.r+wrinkle;
+      // Inside of a fully flexed elbow cannot keep the same circular thickness.
+      const depth=radius*(1-row.bend*.32*inside+row.bend*.035*Math.max(0,sn));
+      const v=row.v.clone().addScaledVector(side,cs*radius).addScaledVector(normal,sn*depth);
+      positions.push(v.x,v.y,v.z);
+      shades.push(.96-.105*foldStrength*Math.max(0,-pleat));
+      if(i){
+        const k=(i-1)*n+j,l=(i-1)*n+(j+1)%n;
+        indices.push(k,l,k+n,l,l+n,k+n);
+      }
+    }
+  }
+  for(let j=1;j<n-1;j++){
+    const t=(profiles.length-1)*n;indices.push(0,j+1,j,t,t+j,t+j+1);
+  }
+  const sleeve=new T.BufferGeometry();
+  sleeve.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  sleeve.setAttribute('occlusion',new T.Float32BufferAttribute(shades,1));
+  sleeve.setIndex(indices);sleeve.computeVertexNormals();
+  g.skinRegion('sleeve'+arm.id,weightAt,fabric=>fabric.merge(sleeve,c.fabric));
+  sleeve.dispose();
+  // Flattened flexible pad aligned to the outer bend. Its weight follows the
+  // same upper/lower-arm envelope, unlike the old spherical robot-like joint.
+  const mid=curved(.5),x=bisector.clone().cross(outside).normalize(),q=new T.Quaternion()
+    .setFromRotationMatrix(new T.Matrix4().makeBasis(x,bisector,outside));
+  const padCentre=mid.clone().addScaledVector(outside,53);
+  g.skinRegion('elbowPatch'+arm.id,weightAt,patch=>patch.under(padCentre.toArray(),q,h=>{
+    h.ball(0,0,0,48,53,13,c.webbing,g.distant?8:13,g.distant?5:8);
+    h.ball(0,0,8,39,43,9,c.plate,g.distant?8:13,g.distant?5:8);
+    if(h.tier&&!h.distant){
+      h.hose([[-34,-20,9],[-33,-31,8],[-20,-42,7],[0,-46,6],[20,-42,7],[33,-31,8],[34,-20,9]],1.5,web,5);
+      h.hose([[-32,22,9],[-23,37,8],[0,46,6],[23,37,8],[32,22,9]],1.45,web,5);
+    }
+  }));
+}
 function bandage(g,a,b,start,end,r,m){
   g.tube(along(a,b,start),along(a,b,end),r,m,10,r*.984);
 }
-function upperArm(g,arm,c,heavy){
+function upperArm(g,arm,c,heavy,bodyJoint,upperJoint,lowerJoint){
   const s=arm.s,a=[0,0,0],b=world(arm.from,arm.bend);
-  anatomical(g,a,b,[[-.21,36,42,.73],[-.13,65,73],[.01,84,86],[.18,84,85],[.29,78,80,.86],[.48,78,78],
-    [.61,68,73],[.73,60,66,.69],[.84,69,68],[.94,61,59],[1.05,50,55,.77]],c.fabric,11,3.7);
+  continuousSleeve(g,arm,c,bodyJoint,upperJoint,lowerJoint);
   // Enemy identification remains readable on front, rear and side views.
-  bandage(g,a,b,.308,.565,88,red);
-  bandage(g,a,b,.323,.374,89.8,stripe);
-  bandage(g,a,b,.522,.549,88.8,band);
+  bandage(g,a,b,.308,.565,86,red);
+  bandage(g,a,b,.323,.374,87.8,stripe);
+  bandage(g,a,b,.522,.549,87,band);
   if(g.tier){
-    bandage(g,a,b,.386,.396,89.5,red);
-    bandage(g,a,b,.531,.537,89.7,web);
+    bandage(g,a,b,.386,.396,87.5,red);
+    bandage(g,a,b,.531,.537,87.7,web);
     const axis=vec(b).normalize();
     const frontNormal=vec([s*.53,.03,-.82]);
     const x=axis.clone().cross(frontNormal).normalize();
@@ -72,13 +148,11 @@ function upperArm(g,arm,c,heavy){
       for(let i=0;i<3;i++)k.box(s*83,46-i*54,0,22,22,124,i===2?stripe:hard,0,[0,0,s*.08]);
     }
   });
-  g.ball(b[0],b[1]+4,b[2],65,65,67,c.webbing,8,5);
-  g.ball(b[0]+s*28,b[1]-17,b[2]+16,45,56,51,c.hard,8,5);
+  // Elbow protection is the low-profile flexible patch in continuousSleeve.
 }
 function lowerArm(g,arm,c){
   const s=arm.s,a=[0,0,0],b=world(arm.bend,arm.hand);
-  anatomical(g,a,b,[[-.08,48,49,.72],[.08,63,65],[.22,66,64],[.35,60,62],[.48,56,59,.81],
-    [.58,52,54],[.69,48,47],[.77,45,46,.72],[.82,39,38]],c.fabric,10,3.6);
+  // Outer fabric is the same connected sleeve authored with the upper arm.
   bandage(g,a,b,.69,.76,51,c.webbing);
   bandage(g,a,b,.76,.91,46,grip);
   bandage(g,a,b,.84,.89,47,hard);
@@ -109,13 +183,18 @@ function lowerArm(g,arm,c){
   }
 }
 
-function chest(g,variant,c){
-  const heavy=variant===1,sniper=variant===2;
-  g.loft([
-    [-26,0,0,145,103,.65],[17,0,0,170,113],[77,1,-1,176,125],[117,2,1,160,113,.73],
+function chest(g,variant,c,hipJoint,abdomenJoint){
+  const heavy=variant===1,sniper=variant===2,bodyJoint=g.joint;
+  // Extend the uniform body from the pelvis through the shirt without a
+  // separate belt-height cap. Strap and armour models below retain rigid weights.
+  g.skinRegion('torso',(x,y,z)=>y<=1.08?
+    [hipJoint,abdomenJoint,smooth(clamp((y-.96)/.12))]:
+    [abdomenJoint,bodyJoint,smooth(clamp((y-1.08)/.14))],fabric=>fabric.loft([
+    [-196,0,9,98,102,.66],[-171,0,9,156,119,.8],[-109,0,6,186,129],
+    [-58,0,0,183,124],[-18,0,0,176,117],[17,0,0,170,113],[77,1,-1,176,125],[117,2,1,160,113,.73],
     [180,0,1,159,116],[260,0,1,182,125],[352,0,1,199,134],[412,0,0,209,127],
     [444,0,-1,205,116],[470,0,-8,154,91],[495,0,-12,83,66,.66]
-  ],c.fabric,15,.87,4.2);
+  ],c.fabric,15,.87,4.2));
   g.loft([
     [73,0,0,177,126,.76],[87,0,0,183,136],[145,0,-1,184,137],[233,0,-3,186,140],
     [337,0,-2,198,144],[382,0,0,171,140],[430,0,0,129,125],[449,0,0,114,104,.68]
@@ -383,17 +462,110 @@ function fieldWeapon(g,variant){
   }
 }
 const camoBox=cloth(0x4d5342);
+// Find the actual minimum Y of clothing and attached body geometry after
+// skinning, in model-local coordinates. Cache the vertex groups per geometry
+// and calculate only the matrix row needed for the support query.
+const supportNames=new Set(['hip','abdomen','body','head','upperL','upperR','lowerL','lowerR',
+  'legL','legR','shinL','shinR','bootL','bootR']);
+const supportLayouts=new WeakMap();
+function supportLayout(mesh){
+  const g=mesh.geometry;
+  if(supportLayouts.has(g))return supportLayouts.get(g);
+  const p=g.attributes.position.array,i=g.attributes.skinIndex.array,w=g.attributes.skinWeight.array;
+  const names=mesh.skeleton.bones.map(b=>supportNames.has(b.name));
+  const rigid=names.map(()=>[]),soft=[],gun=[];
+  const weapon=mesh.skeleton.bones.findIndex(b=>b.name==='weapon');
+  for(let n=0;n<p.length/3;n++){
+    const k=n*4;
+    if(i[k]===weapon&&w[k]>.999999)gun.push(n);
+    if(w[k]>.999999&&names[i[k]])rigid[i[k]].push(n*3);
+    else{
+      let valid=true;
+      for(let j=0;j<4;j++)if(w[k+j]>.000001&&!names[i[k+j]])valid=false;
+      if(valid)soft.push(n);
+    }
+  }
+  const layout={p,i,w,rigid:rigid.map(group=>Uint32Array.from(group)),soft:Uint32Array.from(soft),names,gun};
+  supportLayouts.set(g,layout);return layout;
+}
+function bodySupportProbe(root,mesh){
+  const tmp=new T.Matrix4(),rows=mesh.skeleton.bones.map(()=>new Float64Array(4));
+  return ()=>{
+    root.updateMatrixWorld(true);
+    const {p,i,w,rigid,soft,names}=supportLayout(mesh);
+    for(let n=0;n<rows.length;n++){
+      if(!names[n])continue;
+      const e=tmp.copy(mesh.skeleton.bones[n].matrixWorld).multiply(mesh.skeleton.boneInverses[n])
+        .multiply(mesh.bindMatrix).premultiply(mesh.bindMatrixInverse).elements;
+      const r=rows[n];r[0]=e[1];r[1]=e[5];r[2]=e[9];r[3]=e[13];
+    }
+    let lowest=Infinity;
+    for(let n=0;n<rigid.length;n++){
+      const r=rows[n],vertices=rigid[n];
+      for(let j=0;j<vertices.length;j++){
+        const k=vertices[j],y=r[0]*p[k]+r[1]*p[k+1]+r[2]*p[k+2]+r[3];
+        if(y<lowest)lowest=y;
+      }
+    }
+    for(let j=0;j<soft.length;j++){
+      const n=soft[j],k=n*3,wi=n*4;let y=0;
+      for(let q=0;q<4;q++){
+        const weight=w[wi+q];if(weight<=0)continue;
+        const r=rows[i[wi+q]];y+=weight*(r[0]*p[k]+r[1]*p[k+1]+r[2]*p[k+2]+r[3]);
+      }
+      if(y<lowest)lowest=y;
+    }
+    return lowest;
+  };
+}
+// NPC-specific crease detailing on the already-connected shared trousers.
+// Sculpt rear/side knee folds without touching the armour pieces, weights or
+// the common operator mesh. Recompute only the affected shell's normals.
+function sculptKneeFabric(t){
+  const g=t.mesh;
+  if(g.distant||!g.tier)return;
+  for(const region of g.softSkinRegions){
+    if(region.name!=='trouserL'&&region.name!=='trouserR')continue;
+    const sign=region.name.endsWith('L')?-1:1,first=region.first,last=first+region.count;
+    const local=[],indices=[];
+    for(let i=first;i<last;i++){
+      const k=i*3,x=g.p[k]-sign*.104,y=g.p[k+1],z=g.p[k+2]-.006;
+      const angle=Math.atan2(z,x),back=Math.max(0,Math.sin(angle));
+      const envelope=Math.exp(-(((y-.553)/.078)**2));
+      const pleat=Math.sin((y-.553)*151+1.6*Math.sin(angle*2+sign*.5));
+      const seam=Math.exp(-((Math.cos(angle)-sign*.98)**2)/.042)*.0011;
+      const fold=envelope*((.0012+.0032*back)*pleat+seam);
+      const r=Math.hypot(x,z)||1;
+      g.p[k]+=fold*x/r;g.p[k+2]+=fold*z/r;
+      const shade=1-.055*envelope*back*Math.max(0,-pleat);
+      g.c[k]*=shade;g.c[k+1]*=shade;g.c[k+2]*=shade;
+      local.push(g.p[k],g.p[k+1],g.p[k+2]);
+    }
+    for(let j=region.indexFirst;j<region.indexFirst+region.indexCount;j++)indices.push(g.indices[j]-first);
+    const normals=new T.BufferGeometry();
+    normals.setAttribute('position',new T.Float32BufferAttribute(local,3));
+    normals.setIndex(indices);normals.computeVertexNormals();
+    const n=normals.attributes.normal.array;
+    for(let i=0;i<n.length;i++)g.n[first*3+i]=n[i];
+    normals.dispose();
+  }
+}
 const patterns=[];
 function pattern(variant,distant=false,tier=gearTier()){
   const key=variant+(distant?9:3*tier);
   if(patterns[key])return patterns[key];
-  const c=bodyColors[variant],t=lowerBody(new Tailor(distant,tier),variant);
-  t.part('body','hip',centre,g=>chest(g,variant,c));
+  const c=bodyColors[variant],t=lowerBody(new Tailor(distant,tier),variant,false,true);
+  sculptKneeFabric(t);
+  const hipJoint=t.nodes.findIndex(n=>n.name==='hip'),abdomenJoint=t.nodes.length;
+  t.part('abdomen','hip',[0,1080,0],()=>{});
+  const bodyJoint=t.nodes.length;
+  t.part('body','hip',centre,g=>chest(g,variant,c,hipJoint,abdomenJoint));
   t.part('head','body',neck,g=>head(g,variant,c));
   t.part('aim','body',shoulder,()=>{});
   t.part('weapon','aim',rifle,g=>fieldWeapon(g,variant));
   for(const arm of arms){
-    t.part('upper'+arm.id,'aim',arm.from,g=>upperArm(g,arm,c,variant===1));
+    const upperJoint=t.nodes.length,lowerJoint=upperJoint+1;
+    t.part('upper'+arm.id,'aim',arm.from,g=>upperArm(g,arm,c,variant===1,bodyJoint,upperJoint,lowerJoint));
     t.part('lower'+arm.id,'upper'+arm.id,arm.bend,g=>lowerArm(g,arm,c));
   }
   return patterns[key]=t.complete();
@@ -406,6 +578,13 @@ export function createEnemy(scene,variant=0,team=0){
   const mid=pattern(kind,false,0);
   const rig=createRig(scene,spec);
   const {root,bones:b,mat,mesh}=rig;
+  const bodyBind=b.body.position.clone(),abdomenBind=b.abdomen.position.clone();
+  const transitionBones=[...supportNames].map(name=>b[name]).filter(Boolean);
+  const transitionStart=transitionBones.map(()=>({p:new T.Vector3(),q:new T.Quaternion()}));
+  let lastDead=0,heldStart=false,groundGeometry=null,groundOffset=0;
+  const supportProbe=bodySupportProbe(root,mesh);
+  const lift=new T.Vector3(),aimInverse=new T.Quaternion();
+  let gunOffset=0;
   dress(mat,null,team);
   linkTier(mat,t=>{
     spec=pattern(kind,false,t);
@@ -443,6 +622,13 @@ export function createEnemy(scene,variant=0,team=0){
   function update(dt,state={}){
     const {time=0,shoot=0,hit=0,stagger=0,death=0,aimPitch=0}=state;
     const dead=clamp(death),fall=smooth(dead);
+    // Preserve the actually displayed gait at the death boundary, then ease
+    // into the collapse pose. A death cut must not teleport the planted limbs.
+    if(dead>0&&lastDead<=0){
+      heldStart=true;transitionBones.forEach((bone,i)=>{
+        transitionStart[i].p.copy(bone.position);transitionStart[i].q.copy(bone.quaternion);
+      });
+    }else if(dead<=0)heldStart=false;
     const alive=1-fall;
     const stepping=gait.sample(dt,state,dead>0);
     const walk=stepping?gait.weight:0,run=gait.run*walk;
@@ -455,6 +641,7 @@ export function createEnemy(scene,variant=0,team=0){
     b.hip.rotation.set(0,.094*pivot+.052*gait.turn*walk+lean*.11*fall,
       -.034*sway+lean*(.034*fall+.075*buckle));
     const tilt=.024*walk+.091*run;
+    b.body.position.copy(bodyBind);
     b.body.rotation.set(-.075-tilt*gait.fwd+.021*bob*walk+.185*hit-.24*buckle+1.77*fall,
       -.157*pivot-.072*travel*gait.strafe+lean*.11*hit+hit*stagger*.19,
       .013*sway-tilt*gait.strafe+lean*.1*fall+hit*stagger*.135);
@@ -467,7 +654,9 @@ export function createEnemy(scene,variant=0,team=0){
       .041*pivot+.058*travel*gait.strafe-.07*hit,-.016*sway+lean*.61*fall);
     b.weapon.position.set(.086,-.006,-.269+.026*shoot-.026*hit);
     b.weapon.rotation.set(.025*shoot,-.075*hit,0);
-    if(stepping)gait.pose();
+    // Anticipate knee reach at mid-speed; keep the upper branch and root independent.
+    const hipReserve=.034*walk*ramp(.75,1.4,gait.velocity)*(1-ramp(1.95,2.75,gait.velocity));
+    if(stepping)gait.pose(.168,.102,1,0,0,hipReserve);
     if(dead)dropWeapon(dead);
     for(const s of sides){
       const k=s===-1?'L':'R';
@@ -483,6 +672,45 @@ export function createEnemy(scene,variant=0,team=0){
         s*(.115+.094*run)*travel+.047*sway));
       b['lower'+k].rotation.set(-.064*shoot-.39*fall,s*.12*hit,-s*.09*fall);
     }
+    // Share the terminal back-fall through the pelvis instead of folding the
+    // entire uniform at one waist joint. Compensate the existing solved upper
+    // body and leg transforms exactly so their world pose is not relocated.
+    redistributeHipPitch(b,1.04*fall);
+    bendAbdomen(b,bodyBind,abdomenBind);
+    if(heldStart&&dead<.22){
+      const keep=1-smooth(clamp(dead/.22));
+      transitionBones.forEach((bone,i)=>{
+        bone.position.lerp(transitionStart[i].p,keep);bone.quaternion.slerp(transitionStart[i].q,keep);
+      });
+    }else if(dead>=.22)heldStart=false;
+    // Body-only floor support. Root position and the collision capsule never
+    // move here. Finished bodies retain their measured support correction and
+    // need no per-frame vertex scan unless visible geometry changes.
+    if(dead>0){
+      const resting=dead===1&&hit===0&&lastDead===1&&groundGeometry===mesh.geometry;
+      if(resting)b.hip.position.y+=groundOffset;
+      else{
+        const floor=supportProbe();
+        const weight=floor<.004?ramp(0,.16,dead):ramp(.65,1,dead);
+        const dy=Number.isFinite(floor)?(.004-floor)*weight:0;
+        b.hip.position.y+=dy;
+        if(dead===1&&hit===0){groundGeometry=mesh.geometry;groundOffset=dy;}else groundGeometry=null;
+      }
+      // Ground the released prop independently from the falling torso.
+      if(dead>.72){
+        if(!resting){
+          root.updateMatrixWorld(true);
+          let low=Infinity;
+          for(const vertex of supportLayout(mesh).gun)
+            low=Math.min(low,mesh.getVertexPosition(vertex,lift).y);
+          const bounce=dead>.84?Math.sin((dead-.84)*PI/.16)*.029:0;
+          gunOffset=Number.isFinite(low)?(.004+bounce-low)*ramp(.72,.84,dead):0;
+        }
+        b.aim.getWorldQuaternion(aimInverse).invert();
+        b.weapon.position.add(lift.set(0,gunOffset,0).applyQuaternion(aimInverse));
+      }
+    }else groundGeometry=null;
+    lastDead=dead;
     mat.userData.gear.gearHit.value=hit*.68;
   }
   update(0);

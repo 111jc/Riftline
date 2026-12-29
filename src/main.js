@@ -1,3 +1,4 @@
+import './v4/client.js';
 import {advanceFrame} from './frame-runner.js';
 import {FeedbackPanel} from './feedback-panel.js';
 import {simulation,canCapture} from './no-capture.js';
@@ -149,6 +150,7 @@ function clean(){
 }
 function menu(name='home'){
  const oldScroll=el('gunRows')?.scrollTop||0;
+ const crewScroll=el('crewRows')?.scrollTop;
  clean();page=name;roomSub=false;
  if(name!=='armory'){bench=-1;search=''}
 
@@ -156,6 +158,7 @@ function menu(name='home'){
  setOperatorQuality(p.quality);setFleetQuality(p.quality);
  audio.menuMode(true);
  main.innerHTML=name==='dress'?UI.wardrobe(p,dressTab):name==='inventory'?UI.inventory(p,lockerTab):name==='blades'?UI.blades(p,blade):name==='armory'?UI.arsenal(p,active,preview,bench):name==='store'?UI.store(p,reward):UI.home(p,readCheckpoint(p));
+ if(name==='dress')UI.focusCrew(crewScroll);
  if(name==='armory'){
   if(search){
    el('searchWeapon').value=search;
@@ -199,7 +202,11 @@ function unlock(){
 async function play(trial=null,previous=null,trialBlade=null){
  if(load)return;
  if(contextLost){notify('显卡仍在恢复中，请稍后再试');return}
- if(previous){p.room=previous.room;if(previous.squad)p.teamSize=previous.squad.size;if(previous.campaign)p.chapter=previous.campaign.ch;p.map=previous.map;p.mode=previous.mode;p.level=previous.level;trial=previous.trial}
+ if(previous){
+  if(Number.isInteger(previous.actor))p.actor=previous.actor;
+  p.room=previous.room;if(previous.squad)p.teamSize=previous.squad.size;if(previous.campaign)p.chapter=previous.campaign.ch;
+  p.map=previous.map;p.mode=previous.mode;p.level=previous.level;trial=previous.trial;
+ }
  load=true;clean();audio.menuMode(false);audio.play('deploy');
  page='battle';hostState('battle');world.hidden=false;lock();main.innerHTML=UI.loading(trial===null?p:{...p,mode:3});
  try{
@@ -207,7 +214,9 @@ async function play(trial=null,previous=null,trialBlade=null){
   screen??=new Screen(world,p);
   await prepareFieldTextures();el('loadLabel').textContent='正在构建地图与碰撞体';await frame();
   setOperatorQuality(p.quality);setFleetQuality(p.quality);
-  game=new Mission(screen,p,audio,trial);await game.field.ready;
+  game=new Mission(screen,p,audio,trial);
+  el('loadLabel').textContent='正在装配干员、动作与武器';
+  await Promise.all([game.field.ready,game.body.ready,...game.director.actors.map(e=>e.model.ready)]);
   if(trialBlade!==null)game.equipMelee(trialBlade);
   if(previous&&!recoverCheckpoint(game,previous))throw Error('incompatible checkpoint');
   el('loadLabel').textContent='正在生成环境反射与阴影';await frame();
@@ -384,6 +393,7 @@ function handle(act,val){
    grid.innerHTML=UI.rangeCards(game,val);grid.scrollTop=0;
   }break;
   case 'trainGun':if(overlay==='training'&&game?.mode===3){game.select(game.loadout.indexOf(val));togglePause()}break;
+  case 'follow':if(overlay==='training'&&game?.mode===3){game.toggleFollow();togglePause()}break;
   case 'skin':preview=val;menu('armory');break;
   case 'kit':p.kits[active]=val;redraw();notify('已更新 '+weapons[active].name+' 改装方案');break;
   case 'paint':p.skin[active]=preview;redraw();notify('已应用「'+skins[preview]+'」');break;
@@ -531,6 +541,9 @@ document.addEventListener('keydown',e=>{
  if(load||shortcutGuard(e,inp,live))return;
  if(e.target.id!=='rangeSearch'&&e.target.matches?.('input,select,textarea,[contenteditable="true"]'))return;
  if((!live||paused||overlay)&&e.target.matches?.('button')&&['Space','Enter','Tab'].includes(e.code))return;
+ if(live&&!paused&&!overlay&&game.mode===3&&e.code==='Backquote'&&!inp.resolve(e.code)){
+  e.preventDefault();if(!e.repeat)game.toggleFollow();return;
+ }
  if(live&&!paused&&/^(?:F1|F3|Tab|Space)$/.test(e.code))e.preventDefault();
  mappedDown(e,e.code);
 });

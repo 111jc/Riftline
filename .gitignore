@@ -22,3 +22,6 @@ tests/*.wav
 !/tools/toy-local/index.html
 /tests/operator-film*
 /tests/operator-menu-*
+/.duel-local/
+/duel-output/
+!/duel/studio/base.html

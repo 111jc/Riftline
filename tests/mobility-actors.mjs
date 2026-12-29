@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import {Scene,Vector3} from 'three';
 import {actors,suits,heads,vests} from '../src/op-actors.js';
+import {V4_IDS} from '../src/v4/catalog.js';
+import {normalize} from '../src/data.js';
 import {createOperator} from '../src/op-actor.js';
 import {Mission} from '../src/game.js';
 import {Mobility} from '../src/mobility.js';
@@ -53,7 +55,18 @@ function hit(i,eye,yaw){
   }
  }
 }
-assert.equal(actors.length,6);
+// Check the six pre-V4 slots and all new entries before expanding the same
+// passage, target and hit tests over all fifteen outfits.
+const legacy=['M01','OP02','V4OP05','OP04','OP03','OP08'];
+assert.equal(legacy.length,6);
+for(const [actor,id] of legacy.entries()){
+ const p=normalize({actor,head:7,vest:4,suit:7});
+ assert.deepEqual([V4_IDS[p.actor],p.actor,p.head,p.vest,p.suit],[id,actor,7,4,7]);
+}
+assert.equal(actors.length,15);
+assert.equal(new Set(actors).size,15);
+assert.equal(V4_IDS.length,15);
+assert.equal(new Set(V4_IDS).size,15);
 for(let actor=0;actor<actors.length;actor++){
  for(let head=0;head<heads.length;head++)for(let vest=0;vest<vests.length;vest++)for(let suit=0;suit<suits.length;suit++){
   const profile=g.profile={actor,head,vest,suit};

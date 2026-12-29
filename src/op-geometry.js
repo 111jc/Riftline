@@ -210,7 +210,7 @@ export class Batch {
     this.p=[]; this.n=[]; this.c=[]; this.a=[]; this.uv=[];
     this.indices=[]; this.joints=[]; this.weights=[];
     this.matrix=new T.Matrix4();
-    this.joint=-1;
+    this.joint=-1;this.skinBlend=null;this.softSkinRegions=[];
     this.distant=distant;
     this.tier=distant?0:tier;
     this.hero=hero;
@@ -223,6 +223,17 @@ export class Batch {
     return this;
   }
   bone(id,xyz,func){this.joint=id;this.under(xyz,null,func);return this;}
+  // Mark only the contiguous fabric surfaces authored for smooth skinning.
+  // Equipment, plates and insignia are intentionally outside this scope.
+  skinRegion(name,weightAt,shape){
+    if(this.joint<0||this.skinBlend)throw Error('Invalid skin region '+name);
+    const first=this.p.length/3,indexFirst=this.indices.length;
+    this.skinBlend=weightAt;
+    try{shape(this);}finally{this.skinBlend=null;}
+    this.softSkinRegions.push({name,first,count:this.p.length/3-first,
+      indexFirst,indexCount:this.indices.length-indexFirst});
+    return this;
+  }
   merge(g,mat,xyz=ZERO,rot=null,scale=UNIT,label=-1,wear=false){
     const offset=this.p.length/3;
     TA.multiplyMatrices(this.matrix,transform(xyz,rot,scale));
@@ -247,7 +258,13 @@ export class Batch {
         const k=(mat.f===1?.00225:.00515);
         this.uv.push((tmp.z+tmp.x*.64+tmp.y*.13)*k,(tmp.y+tmp.x*.78-tmp.z*.1)*k);
       }
-      if(this.joint>=0){this.joints.push(this.joint,0,0,0);this.weights.push(1,0,0,0);}
+      if(this.joint>=0){
+        const blend=this.skinBlend?.(tmp.x*.001,tmp.y*.001,tmp.z*.001,this.joint);
+        if(blend){
+          const [a,b,raw]=blend,w=clamp(raw);
+          this.joints.push(a,b,0,0);this.weights.push(1-w,w,0,0);
+        }else{this.joints.push(this.joint,0,0,0);this.weights.push(1,0,0,0);}
+      }
     }
     if(g.index){for(let i=0;i<g.index.count;i++)this.indices.push(offset+g.index.getX(i));}
     else{for(let i=0;i<p.count;i++)this.indices.push(offset+i);}
@@ -453,6 +470,7 @@ export class Batch {
     if(this.joints.length){
       g.setAttribute('skinIndex',new T.Uint16BufferAttribute(this.joints,4));
       g.setAttribute('skinWeight',attrs(this.weights,4));
+      if(this.softSkinRegions.length)g.userData.softSkinRegions=this.softSkinRegions.map(r=>({...r}));
     }
     g.setIndex(this.indices);
     g.computeBoundingBox();g.computeBoundingSphere();

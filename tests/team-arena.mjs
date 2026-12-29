@@ -32,8 +32,12 @@ for(const bad of [{map:-1},{map:8},{mode:5},{mode:0},{hz:0},{hz:NaN},{teamSize:9
  assert.throws(()=>arena(bad));
 assert.throws(()=>new Arena({map:0}));
 {
- const a=arena({teamSize:2}),b=a.join('a',{actor:8,primary:-1,secondary:9999,team:0,pos:[10,20,30],hp:9999});
- assert.equal(b.team,1);assert.equal(b.weapon,0);assert.equal(b.hp,100);assert.equal(b.actor,5);
+ // The direct simulation clamps out-of-range cosmetics. V4 keeps 8 as a
+ // distinct valid outfit and moves the first invalid index to 15.
+ const a=arena({teamSize:2}),b=a.join('a',{actor:15,primary:-1,secondary:9999,team:0,pos:[10,20,30],hp:9999});
+ assert.equal(b.team,1);assert.equal(b.weapon,0);assert.equal(b.hp,100);assert.equal(b.actor,14);
+ const check=arena(),valid=check.join('eighth',{actor:8});
+ assert.equal(valid.actor,8);assert.equal(check.snapshot(valid.id).player.actor,8);check.dispose();
  assert.deepEqual(b.pos.toArray(),[0,0,6]);
  assert.equal(a.join('a'),null);assert.equal(a.join('bad id'),null);
  for(const [name,team] of [['b',0],['c',1],['d',0]])assert.equal(a.join(name).team,team);
@@ -302,7 +306,7 @@ for(let map=0;map<8;map++){
  }
  match.dispose();
  const a=new Arena({map,mode:map%2?8:4,field:f,hz:30,teamSize:8});
- for(let i=0;i<16;i++)assert.ok(a.join('p'+i,{actor:i%6,primary:i}));
+ for(let i=0;i<16;i++)assert.ok(a.join('p'+i,{actor:i%15,primary:i}));
  for(let i=0;i<32;i++){
   for(const p of a.players.values())send(a,p.id,{yaw:p.team?0:Math.PI,keys:bits('KeyW'),ads:true,fire:i%2===0});
   a.step();

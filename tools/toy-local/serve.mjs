@@ -19,7 +19,7 @@ export async function local(port=0){
  assert.equal(hash(join(base,'../../dist',pkg.package)),pkg.sha256);
  for(const [name,entry] of Object.entries(build.files))assert.equal(hash(join(dir,name)),entry.sha256,name);
  const seen=new Set(),missing=[];
- const mount='/toy/rl322/';
+ const mount='/toy/rl400/';
  const server=createServer((req,res)=>{
   const host='127.0.0.1:'+server.address().port;
   if(req.headers.host!==host||req.socket.remoteAddress!=='127.0.0.1'||!['GET','HEAD'].includes(req.method)){res.writeHead(403);return res.end()}
@@ -36,7 +36,7 @@ export async function local(port=0){
   seen.add(name);
   const headers={'content-type':types[extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff',
    'accept-ranges':'bytes','referrer-policy':'no-referrer',
-   'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob: data:; base-uri 'none'; object-src 'none'; form-action 'none'"};
+   'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self' blob: data:; base-uri 'none'; object-src 'none'; form-action 'none'"};
   let start=0,end=size-1,code=200;
   const slice=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
   if(slice){

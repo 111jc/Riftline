@@ -12,7 +12,7 @@ try {
         $null = New-Item -ItemType Directory -Path 'dist' -Force
         $bundle = "dist\Riftline-v$release-Windows-x64.zip"
     }
-    $files = @('断层行动.html','README.md','FIELD-CREDITS.md','WEAPON-CREDITS.md','PERFORMANCE.md','桌面版\断层行动.exe','桌面版\Microsoft.Web.WebView2.WinForms.dll','桌面版\Microsoft.Web.WebView2.Core.dll','桌面版\WebView2Loader.dll','桌面版\LICENSE.txt','桌面版\NOTICE.txt','桌面版\GitHub.txt','assets\ART.md','assets\cover.webp','UPDATE.md','LICENSE','THIRD_PARTY.md','third-party/retrofleshed.txt','third-party/three.txt','third-party/lucide.txt','third-party/ws.txt','MULTIPLAYER.md','SOURCE.md')
+    $files = @('断层行动.html','README.md','FIELD-CREDITS.md','WEAPON-CREDITS.md','PERFORMANCE.md','桌面版\断层行动.exe','桌面版\Microsoft.Web.WebView2.WinForms.dll','桌面版\Microsoft.Web.WebView2.Core.dll','桌面版\WebView2Loader.dll','桌面版\LICENSE.txt','桌面版\NOTICE.txt','桌面版\GitHub.txt','assets\ART.md','assets\cover.webp','UPDATE.md','LICENSE','THIRD_PARTY.md','third-party/retrofleshed.txt','third-party/three.txt','third-party/lucide.txt','third-party/ws.txt','MULTIPLAYER.md','SOURCE.md','V4.md','DUEL.md','third-party/noble-hashes.txt','third-party/quickjs.txt')
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $target = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $bundle))
     $fileStream=[System.IO.File]::Open($target,[System.IO.FileMode]::Create)

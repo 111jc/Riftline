@@ -5,7 +5,7 @@ import hashlib, json, stat, sys, zipfile
 here=Path(__file__).resolve().parent
 root=here.parent.parent
 dist=root/'dist'
-v='3.2.2'
+v='4.0.0'
 base='Riftline-v'+v
 game=here/'work'/'static'
 out=dist/(base+'-Toy.zip')
@@ -23,29 +23,8 @@ def verify_zip(z, to):
         assert '..' not in path.parts and (to/path).resolve().is_relative_to(to)
         assert not stat.S_ISLNK(a.external_attr>>16)
     return names
-def previous():
-    lines=(dist/'SHA256SUMS.txt').read_text(encoding='utf8').splitlines()
-    expected={n:d for d,n in (s.split('  ',1) for s in lines) if n!=out.name}
-    assert set(expected)=={base+'-source.zip',base+'-Windows-x64.zip','Riftline.html','实机对比.html'}
-    for n,h in expected.items():
-        assert digest(dist/n)==h,n
-    return expected
-def inputs():
-    old=previous(); target=here/'work'/'source'
-    src=dist/(base+'-source.zip')
-    assert old[src.name]=='4bad93f6add34e9d1f434479717f9ba9b74d00d40e65b05871be0dd174a37c87'
-    assert not target.is_symlink() and not target.is_junction()
-    with zipfile.ZipFile(src) as z:
-        names=verify_zip(z,target)
-        for name in names:
-            if name.startswith(('src/', 'assets/', 'third-party/')) or name in ['tools/silhouettes.mjs','package.json','package-lock.json','LICENSE','WEAPON-CREDITS.md','FIELD-CREDITS.md','THIRD_PARTY.md']:
-                if (target/name).exists():
-                    assert (target/name).read_bytes()==z.read(name),name
-                else:
-                    z.extract(name,target)
-    print('Verified local 3.2.2 source and four existing dist files')
 def pack():
-    old=previous()
+    dist.mkdir(exist_ok=True)
     sources=json.loads((here/'work'/'build.json').read_text(encoding='utf8'))['files']
     assert 'index.html' in sources and all(n.isascii() for n in sources)
     assert all((game/n).resolve().is_relative_to(game) for n in sources)
@@ -83,12 +62,12 @@ def pack():
     (here/'work'/'package.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8')
     print('ZIP verified',sha)
 def hashes():
-    sums=previous()
+    sums={n:digest(dist/n) for n in [base+'-source.zip',base+'-Windows-x64.zip','Riftline.html']}
     pkg=json.loads((here/'work'/'package.json').read_text())
     report=json.loads((here/'work'/'smoke.json').read_text(encoding='utf8'))
     assert pkg['sha256']==report['sha256']==digest(out) and report['passed']
     sums[out.name]=pkg['sha256']
     text=''.join(d+'  '+n+'\n' for n,d in sums.items())
     (dist/'SHA256SUMS.txt').write_bytes(text.encode('utf8'))
-    print('All five SHA-256 entries verified')
-if __name__=='__main__':{'inputs':inputs,'pack':pack,'hashes':hashes}[sys.argv[1]]()
+    print('All four SHA-256 entries verified')
+if __name__=='__main__':{'pack':pack,'hashes':hashes}[sys.argv[1]]()

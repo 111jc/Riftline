@@ -3,6 +3,9 @@ import * as T from 'three';
 import {Batch,clamp,PI,HALF,cloth,uniform,rubber,surface,iron,lit,glass} from './op-geometry.js';
 import {finish,dress} from './op-finish.js';
 import {gearTier,linkTier} from './op-quality.js';
+import {viewKit,equipView,gloveChannels,tailorGlove,viewGeometry} from './v4/firstperson.js';
+import {leaseSleeves} from './v4/firstperson-sleeves.js';
+import {articulateWrist,guideElbow} from './v4/firstperson-wrist.js';
 
 const cotton={...cloth(0x746b56),f:13},fabric=uniform(0x726d59),palm=cloth(0x3d3c34);
 const black=rubber(0x1d2224),armour={...rubber(0x343b38),f:14},saddle=rubber(0x403e35);
@@ -74,14 +77,18 @@ function cuff(g,s){
     }
   }));
 }
-function handData(s,tier){
-  const index=tier*2+Number(s>0);
+function handData(s,tier,kit){
+  const i=Number(s>0),index=kit?kit.cut+'/'+tier+'/'+i:tier*2+i;
+  const result={},ds=[];
   if(cache[index])return cache[index];
-  const sleeve=new Batch(false,tier,true);cuff(sleeve,s);
-  const result={sleeve:sleeve.bake()},ds=[];
+  if(!kit){
+    const sleeve=new Batch(false,tier,true);cuff(sleeve,s);
+    result.sleeve=sleeve.bake();
+  }
   for(const [name,curl,width,depth] of [['knife',1,36,32],['knife',1,32,32],['fist',1],['guard',0],['guard',1]]){
     const g=new Batch(false,tier,true);
     buildGlove(g,s,name,{curl,width,depth});
+    tailorGlove(g,s,kit);
     ds.push(g);
   }
   // Keep one hand mesh, matching topology from open fingers through the
@@ -91,14 +98,25 @@ function handData(s,tier){
   shape.morphAttributes.position=ds.slice(1).map(b=>new T.Float32BufferAttribute(b.p,3));
   shape.morphAttributes.normal=ds.slice(1).map(b=>new T.Float32BufferAttribute(b.n,3));
   shape.computeBoundingBox();shape.computeBoundingSphere();
+  if(kit)gloveChannels(shape);
   return cache[index]=result;
+}
+function glovesFor(mat,kit){
+  if(!kit)return (s,t)=>handData(s,t).closed;
+  const get=viewGeometry(mat,'melee/'+kit.cut,
+    tier=>sides.map(s=>handData(s,tier,kit).closed));
+  return (s,t)=>get(t)[Number(s>0)];
 }
 export function createHandRig(parent,appearance){
   const mat=finish();
   dress(mat,appearance);
+  const kit=viewKit(appearance),sleeves=kit&&leaseSleeves(mat,kit);
+  equipView(mat,kit);
+  const gloves=glovesFor(mat,kit);
+  const partsFor=(s,t)=>kit?{closed:gloves(s,t),sleeve:sleeves(t)[Number(s>0)]}:handData(s,t);
   const limbs=[];
   for(const s of sides){
-    const parts=handData(s,gearTier());
+    const parts=partsFor(s,gearTier());
     const hand=new T.Mesh(parts.closed,mat),arm=new T.Mesh(parts.sleeve,mat);
     hand.name=s<0?'Left glove':'Right glove';
     arm.name=s<0?'Left sleeve':'Right sleeve';
@@ -108,7 +126,7 @@ export function createHandRig(parent,appearance){
   }
   linkTier(mat,tier=>{
     for(const l of limbs){
-      l.parts=handData(l.s,tier);l.arm.geometry=l.parts.sleeve;l.hand.geometry=l.parts.closed;
+      l.parts=partsFor(l.s,tier);l.arm.geometry=l.parts.sleeve;l.hand.geometry=l.parts.closed;
     }
   });
   function pose(sign,pos,q,open=false,extension=0,bare=false,curl=.46,thin=0){
@@ -137,21 +155,28 @@ export function createHandRig(parent,appearance){
     yDir.x+=s*.23*bend;
     yDir.y-=.16*bend;
     yDir.z=Math.max(.065,yDir.z);yDir.normalize();
+    if(kit)guideElbow(yDir,s,hand,null,extension);
     normal.set(s*.51,.94,.21);
     xDir.crossVectors(yDir,normal).normalize();zDir.crossVectors(xDir,yDir).normalize();
     arm.position.copy(wrist);arm.quaternion.setFromRotationMatrix(basis.makeBasis(xDir,yDir,zDir));
-    arm.scale.set(.939,Math.max(.79,(d+.081)/.45),.938);
+    if(kit){
+      arm.morphTargetInfluences[0]=Math.max(0,(d+.081-.446)/.216);
+      articulateWrist(arm,hand,s);
+    }
+    else arm.scale.set(.939,Math.max(.79,(d+.081)/.45),.938);
   }
   return {pose,limbs,clock:(time,yaw,speed)=>mat.userData.gear.gearWrist.value.set(time,yaw,speed),dispose(){mat.dispose()}};
 }
 export function gloveDisplay(appearance){
   const root=new T.Group(),mat=finish();
   dress(mat,appearance);
+  const kit=viewKit(appearance),gloves=glovesFor(mat,kit);
+  equipView(mat,kit);
   for(const s of sides){
-    const glove=new T.Mesh(handData(s,gearTier()).closed,mat);
+    const glove=new T.Mesh(gloves(s,gearTier()),mat);
     glove.morphTargetInfluences[1]=1;glove.position.set(s*.071,-.01,0);
     glove.rotation.set(1.88,-s*.42,s*.54,'YXZ');
-    linkTier(mat,t=>glove.geometry=handData(s,t).closed);
+    linkTier(mat,t=>glove.geometry=gloves(s,t));
     root.add(glove);
   }
   root.userData.dispose=()=>{root.removeFromParent();mat.dispose()};

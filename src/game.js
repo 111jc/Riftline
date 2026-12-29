@@ -2,6 +2,9 @@ import {muzzleInWorld} from './muzzle.js';
 import {areaDamage} from './combat-rules.js';
 import {presentFrame} from './frame-runner.js';
 import {OperatorSkills} from './operator-skills.js';
+import {OperatorDuty} from './v4/missions.js';
+import {createFollow,handOrigin} from './v4/follow.js';
+import {traversalLook} from './v4/firstperson-traversal.js';
 import {vehiclePush} from './field-contacts.js';
 import {roomRules,roundSeconds} from './room.js';
 import {Ballistics} from './ballistics.js';
@@ -87,8 +90,13 @@ export class Mission {
   this.inventory=this.tuned.map(w=>({ammo:w.mag,stock:this.reserve(w),auto:w.auto,burst:!!w.burst}));
   this.volley=0;this.breath=1;this.steady=false;this.recoverBreath=false;this.lowZoom=false;this.scopeFov=this.tuned[first].zoom;
   this.arms.set(this.index,p.skin[this.index],this.gun.attachments);
-  this.body=createOperator(this.scene,this.profile,this.index,p.skin[this.index],this.gun.attachments);
+  this.body=createOperator(this.scene,this.profile,this.index,p.skin[this.index],this.gun.attachments,
+   {lod:'near',camera:this.camera,autoLOD:true});
   this.body.root.visible=false;
+  this.bodyShadow=shade(this.body.root,1.29,.89,.8);
+  this.bodyShadow.position.y=.012;
+  this.followMode=this.following=false;this.toss=null;
+  this.follow=createFollow(this);
   this.airframe=createProp('drone');
   this.director=roster||new Director(this);this.op=[6,7].includes(this.mode)?new Operation(this):null;this.echo=new Echo(this);this.skill=new OperatorSkills(this);
   if(roster){
@@ -106,10 +114,12 @@ export class Mission {
   screen.lights(this);screen.configure(this);
   this.camera.position.copy(this.pos);this.camera.position.y+=this.eye;
   this.camera.rotation.set(this.pitch,this.yaw,0,'YXZ');
+  this.duty=new OperatorDuty(this);
  }
  get index(){return this.loadout[this.slot]}
  get gun(){return this.tuned[this.index]}
  get ammo(){return this.inventory[this.index]}
+ toggleFollow(){return this.follow.toggle()}
  reserve(w){return Math.ceil(w.stock*(this.has(3)?1.5:1)*(this.rules.supplies||1))}
  targetPos(){
   if(this.car)return local(this.car.pos,this.car.height*.57);
@@ -128,20 +138,23 @@ export class Mission {
   this.kick.reset();this.rise=this.drift=this.bloom=this.recoil=this.buffer=this.volley=0;
  }
  equipMelee(id){
-  if(this.car||this.drone||this.mobility.climbing||this.heal||this.respawn)return;
+  if(this.car||this.drone||this.mobility.climbing||this.heal||this.respawn||this.toss)return;
   this.clearKick();this.reload=this.ads=this.inspect=this.swap=this.fireCD=0;
   this.melee.equip(id);this.audio.play('switch');
+  this.body.setMelee(this.melee.id);
   this.arms.root.visible=!this.melee.active;
  }
  select(s){
-  if(this.car||this.drone||this.respawn||s<0||s>=this.loadout.length||this.mobility.climbing||(s===this.slot&&!this.melee.active))return;
+  if(this.car||this.drone||this.respawn||this.toss||s<0||s>=this.loadout.length||this.mobility.climbing||(s===this.slot&&!this.melee.active))return;
   this.melee.equip(-1);this.arms.root.visible=true;
   this.clearKick();this.slot=s;this.reload=0;this.swap=1;this.inspect=0;this.ads=0;this.fireCD=.19;
   this.lowZoom=false;this.scopeFov=this.gun.zoom;
   this.arms.set(this.index,this.profile.skin[this.index],this.gun.attachments);this.audio.play('switch');
+  this.body.setMelee(-1);
+  this.body.setWeapon(this.index,this.profile.skin[this.index],this.gun.attachments);
  }
  startReload(){
-  if(this.melee.active||this.mobility.climbing||this.reload||!this.ammo.stock||this.ammo.ammo===this.gun.mag||this.car||this.drone||this.heal)return;
+  if(this.melee.active||this.mobility.climbing||this.toss||this.reload||!this.ammo.stock||this.ammo.ammo===this.gun.mag||this.car||this.drone||this.heal)return;
   this.buffer=this.volley=0;this.reload=this.gun.reload;this.inspect=0;this.audio.play('reload',this.reload)
  }
  hurt(amount,from,ignoreCar=false,friendly=false,author=null){
@@ -155,6 +168,7 @@ export class Mission {
   this.hurtDir=Math.atan2(from.x-this.pos.x,this.pos.z-from.z);
   this.shake=Math.max(.012,this.shake);this.audio.play('hurt');
   if(this.hp<=0){
+   this.skill?.reset(false);
    if(!friendly&&author?.id!=null)author.kills=(author.kills||0)+1;
    if(this.squad)this.director.playerDown(friendly);else this.finish(false,'干员失去行动能力')
   }
@@ -162,10 +176,14 @@ export class Mission {
  finish(win,reason){
   if(this.end)return;
   const p=this.profile,s=this.stats,training=this.mode===3;
-  const coins=training?0:s.bounty+Math.floor((win?105:0)*(1+this.level*.25))+s.intel*40+s.loot*10;
+  const duty=training||this.remote?null:this.duty?.settle();
+  const coins=training?0:s.bounty+Math.floor((win?105:0)*(1+this.level*.25))+s.intel*40+s.loot*10+(duty?.reward||0);
   const xp=training?0:s.kills*25+s.heads*10+s.intel*80+(win?200:0);
-  if(!training){p.kills+=s.kills;p.runs++;if(win)p.wins++;settle(p,modes[this.mode].name+' · '+reason,xp,coins)}
-  this.end={win,reason,coins,xp,training};
+  if(!training&&!this.remote){
+   p.kills+=s.kills;p.runs++;if(win)p.wins++;
+   settle(p,modes[this.mode].name+' · '+reason+(duty?.reward?' · '+duty.name:''),xp,coins);
+  }
+  this.end={win,reason,coins,xp,training,duty};
  }
  resetForSpawn(){
   const spot=this.director.safeSpot(1);
@@ -180,7 +198,7 @@ export class Mission {
   this.clearKick();this.action=null;this.msg('已复活  ·  开火解除保护',1.37)
  }
  enemyGrenade(e,target){
-  const start=local(e.pos,1.57),duration=1.13;
+  const start=handOrigin(this,e.model,local(e.pos,1.57)),duration=1.13;
   const velocity=target.clone().sub(start).divideScalar(duration);
   velocity.x+=rand(-1.48,1.48);velocity.z+=rand(-1.48,1.48);velocity.y+=7.3*duration;
   const root=createProp('grenade');this.scene.add(root);root.position.copy(start);
@@ -217,8 +235,8 @@ export class Mission {
   this.sprinting=run&&!low&&!this.heal&&!this.reload&&!input.fire;
   this.sprint=ease(this.sprint,this.sprinting?1:0,11,dt);
   let speed=(low?2.72:this.sprinting?7.9:this.ads>.4?2.93:4.94)*(this.melee.active?this.melee.spec.move:this.gun.move);
-  speed*=this.skill?.move??1;
   if(this.heal)speed*=.56;if(this.sprinting&&this.has(1))speed*=1.12;
+  speed=this.skill?.applyMove?.(speed)??speed*(this.skill?.move??1);
   if(this.slide>0){this.velocity.x*=Math.exp(-1.48*dt);this.velocity.z*=Math.exp(-1.48*dt)}
   else{
    let accel=this.grounded?16:3.85;
@@ -286,9 +304,12 @@ export class Mission {
    this.velocity.set(0,0,0);this.audio.play('switch');this.msg('驾驶模式  ·  F 离开载具');
   }
   if(a.type==='loot'){
-   t.used=true;this.stats.loot++;this.smokes=2;this.armor=this.maxArmor;
+   if(!t||t.used){this.action=null;return}
+   t.used=true;this.stats.loot++;
+   const skillCharge=this.skill?.resupply?.();
+   this.smokes=2;this.armor=this.maxArmor;
    this.inventory.forEach((a,i)=>a.stock=this.reserve(this.tuned[i]));this.meds=Math.min(this.maxMeds+1,this.meds+1);this.grenades=this.maxGrenades;this.charges=this.maxCharges;
-   this.audio.play('switch');this.msg('弹药和护甲已补满  ·  医疗包 +1');
+   this.audio.play('switch');this.msg('弹药和护甲已补满  ·  医疗包 +1'+(skillCharge?'  ·  技能次数 +1':''));
    t.opened=this.time;
   }
   if(a.type==='intel'){
@@ -356,7 +377,7 @@ export class Mission {
  }
  fire(){
   const car=this.car,heavy=!!car,w=this.gun,i=heavy?6:w.base,ads=this.ads;
-  if(this.fireCD>0||this.reload||this.heal||this.drone||this.melee.active||this.mobility.climbing)return;
+  if(this.fireCD>0||this.reload||this.heal||this.drone||this.melee.active||this.mobility.climbing||this.toss)return;
   this.buffer=0;
   if(!heavy&&!this.ammo.ammo){this.startReload();if(!this.ammo.stock)this.audio.play('empty');this.fireCD=.24;return}
   this.protection=0;
@@ -368,10 +389,15 @@ export class Mission {
   }
   this.audio.play('gun',heavy?6:w);this.director.noise(this.pos,heavy?49:w.quiet?13:w.heavy||w.bolt?54:i===5?24:31);
   const from=this.camera.position.clone(),dir=this.aim.clone(),r=this.state.speed||0;
-  const start=heavy&&car.muzzle?car.muzzle.clone():muzzleInWorld(vec(),heavy?null:this.arms.muzzle,this.handCamera,this.camera);
+  const external=!heavy&&this.followMode&&this.body.rig;
+  const start=heavy&&car.muzzle?car.muzzle.clone():external?this.body.getMuzzle():
+   muzzleInWorld(vec(),heavy?null:this.arms.muzzle,this.handCamera,this.camera);
   let spread=heavy?.004:w.spread*(i===3?1-ads*.21:(1-ads*.955)*(this.crouch>.4?.65:1)*(1+r*.48+(this.grounded?0:1.2))*this.kick.spread);
   let dmg=heavy?54:w.damage*(this.director.horde?.multiplier||1);
-  if(heavy)this.fx.muzzle(start);else if(!w.quiet||Math.random()<.42)this.fx.weapon(this.arms.muzzle,ads>.7,w.quiet?.32:w.heavy?1.38:1,this.arms.boreDir);
+  if(heavy)this.fx.muzzle(start);else if(!w.quiet||Math.random()<.42){
+   if(external)this.fx.muzzle(start,this.body);
+   else this.fx.weapon(this.arms.muzzle,ads>.7,w.quiet?.32:w.heavy?1.38:1,this.arms.boreDir);
+  }
   const count=heavy?1:w.pellets||1;this.stats.shots+=count;
   for(let j=0;j<count;j++){
    const u=dir.clone(),a=Math.random()*Math.PI*2;
@@ -423,12 +449,21 @@ export class Mission {
   if(!this.car){const friendly=hostile?.team===1,amount=damage(this.pos)*.74*(friendly?this.rules.friendly:1);if(amount>0)this.hurt(amount,p,false,friendly,hostile)}
   for(const a of this.barrels)if(a.alive&&damage(a.pos,.48)>26)this.blowBarrel(a,hostile);
  }
- throw(type,air=false){
+ throw(type,air=false,release=null){
   if(this.heal||this.car||this.drone&&!air)return;
-  const origin=this.camera.position.clone(),dir=this.aim.clone(),mine=type==='c4';
+  const origin=release||this.camera.position.clone(),dir=this.aim.clone(),mine=type==='c4';
   if(mine&&this.mine){const q=this.mine;this.mine=null;q.life=0;return}
   const smoke=type==='smoke';
   if(smoke?!this.smokes:mine?!this.charges:!this.grenades&&!air){this.msg('装备不足，寻找军需箱补给');return}
+  // Preserve immediate first-person controls. An on-screen body must
+  // release the live prop from its hand at the baked V4 event instead.
+  if(!air&&!release&&(this.followMode||this.toss)){
+   if(!this.toss&&!this.reload&&!this.mobility.climbing){
+    this.toss={type,kind:smoke?'smoke':mine?'charge':'frag',at:this.sliceStart??this.time,released:false};
+    this.inspect=this.ads=this.volley=this.buffer=0;
+   }
+   return;
+  }
   if(smoke)this.smokes--;else if(mine)this.charges--;else if(!air)this.grenades--;
   const root=createProp(smoke?'grenade':type),pos=root.position;pos.copy(origin);
   const velocity=air?vec(0,-5,0):dir.multiplyScalar(mine?10.4:18.5).addScaledVector(up,mine?1.2:2.6);
@@ -474,6 +509,7 @@ export class Mission {
   this.clearKick();root.position.copy(this.eyePos);this.drone={root,pos:root.position,yaw:this.yaw,pitch:this.pitch,life:duration,duration,bomb:this.has(7)?2:1};
   this.body.setWeapon(this.index,this.profile.skin[this.index],this.gun.attachments);
   this.melee.cancel();this.body.setMelee(this.melee.active?this.melee.id:-1);
+  this.bodyShadow.position.y=.012;this.bodyShadow.material.opacity=.8;
   this.body.root.visible=true;this.body.root.position.copy(this.pos);this.body.root.rotation.y=this.yaw;
   this.velocity.set(0,0,0);this.lean=0;
   const retreat=facing(this.yaw).negate(),back=this.field.ray(root.position,retreat,3.8);
@@ -482,7 +518,9 @@ export class Mission {
  }
  driveDrone(dt,inp){
   const d=this.drone,p=d.pos;
-  this.body.update(dt,{time:this.time,display:true,prone:this.prone,climb:this.climb,hit:this.hurtTime*1.7});
+  this.body.update(dt,{time:this.time,physical:true,travel:0,prone:this.prone,crouch:this.crouch,
+   aimPitch:d.pitch,climb:this.climb,hit:this.hurtTime*1.7,melee:this.melee.id,ammo:this.ammo.ammo,
+   reloadProgress:this.reload?1-this.reload/this.gun.reload:0,healProgress:this.heal?1-this.heal/this.healTime:0});
   this.body.root.visible=p.distanceTo(this.pos)>1.96||Math.hypot(p.x-this.pos.x,p.z-this.pos.z)>.65;
   const v=facing(this.yaw).multiplyScalar(inp.axis('KeyW','KeyS')).addScaledVector(facing(this.yaw-Math.PI/2),inp.axis('KeyD','KeyA'));
   v.y=inp.axis('Space','KeyC');
@@ -508,19 +546,19 @@ export class Mission {
   const s=g.shake*g.profile.shake/100;
   let pitch=this.pitch+this.rise,yaw=this.yaw+this.drift;
   const cycled=!(g.gun.bolt&&this.fireCD>(60/g.gun.rpm)*.135);
-  const ads=inp.aim&&!g.presentClimb&&!g.melee.active&&!g.mobility.climbing&&!g.reload&&!g.heal&&!g.slide&&!car&&!g.drone&&cycled;
+  const ads=inp.aim&&!g.presentClimb&&!g.melee.active&&!g.mobility.climbing&&!g.toss&&!g.reload&&!g.heal&&!g.slide&&!car&&!g.drone&&cycled;
   if(ads)g.inspect=0;
   g.ads=ease(g.ads,ads?1:0,(g.gun.bolt?11.8:16.7)*g.gun.adsSpeed,dt);
   const scoped=g.gun.magnified&&g.ads>.73;
   if(!g.remote){
    if(g.breath>.42)g.recoverBreath=false;
    g.steady=scoped&&inp.key('ShiftLeft')&&!g.recoverBreath&&g.state.speed<.35;
-  g.breath=clamp(g.breath+dt*(g.steady?-.21:.16));
+   g.breath=clamp(g.breath+dt*(g.steady?-.21*(g.skill?.breathCost??1):.16));
    if(!g.breath)g.recoverBreath=true;
   }
   if(g.remote){pitch+=g.netSwayPitch||0;yaw+=g.netSwayYaw||0}
   else if(scoped){
-   const sway=g.ads*(g.steady?.00012:.00128)*(.79+(g.state.speed||0)*2.28);
+   const sway=g.ads*(g.steady?.00012:.00128)*(.79+(g.state.speed||0)*2.28)*(g.skill?.scopeSway??1);
    pitch+=Math.sin(t*2.32)*sway;
    yaw+=Math.cos(t*1.69)*sway;
   }
@@ -539,10 +577,19 @@ export class Mission {
   cam.fov=normal+(this.scopeFov-normal)*g.ads;cam.updateProjectionMatrix();
   cam.updateMatrixWorld();cam.getWorldDirection(this.aim);
   if(!this.cursorTime){this.cursorTime=.065;this.cursor=this.trace(cam.position,this.aim,130)}
+  // Ease the near ledge into the first-person view without steering input,
+  // changing the ballistic ray, or applying the glance on external cameras.
+  if(!car&&!g.drone&&!g.remote){
+   this.state.yaw=yaw;
+   const shownPitch=traversalLook(this.state,pitch);
+   if(!g.followMode&&shownPitch!==pitch){
+    cam.rotation.x+=shownPitch-pitch;pitch=shownPitch;cam.updateMatrixWorld();
+   }
+  }
   g.legs.root.visible=!car&&!g.drone;
   if(!car&&!g.drone){
    if(!this.remote)this.nearWall=ease(this.nearWall,clamp((.91-(this.cursor?.dist??100))/.57),15,dt);
-   const st=Object.assign(this.state,{nearWall:this.nearWall,pos:g.pos,yaw,pitch,time:t,ads:g.ads,sprint:g.sprint,crouch:g.crouch,air:g.grounded?0:1,slide:g.slide>0?1:0,
+   const st=Object.assign(this.state,{nearWall:this.nearWall,viewFov:cam.fov,pos:g.pos,yaw,pitch,time:t,ads:g.ads,sprint:g.sprint,crouch:g.crouch,air:g.grounded?0:1,slide:g.slide>0?1:0,
     recoil:g.recoil,ammo:g.ammo.ammo,stock:g.ammo.stock,reload:g.reload?1-g.reload/g.gun.reload:0,swap:g.heal?1:g.swap,swayX:g.swayX,swayY:g.swayY,inspect:g.inspect?1-g.inspect/2.6:0});
    this.poseElapsed+=dt;
    // Melee contact still advances every simulation slice. The full glove
@@ -555,7 +602,7 @@ export class Mission {
     if(block)g.arms.root.visible=false;
     this.handHidden=block;this.poseElapsed=0;
    }
-   if(g.melee.active&&!g.heal&&!g.mobility.climbing&&!g.mapOpen&&(inp.fire||inp.aim||inp.trigger)&&g.melee.attack(inp.aim)){
+   if(g.melee.active&&!g.toss&&!g.heal&&!g.mobility.climbing&&!g.mapOpen&&(inp.fire||inp.aim||inp.trigger)&&g.melee.attack(inp.aim)){
     g.protection=0;g.inspect=0;g.audio.play('swing',inp.aim?1:0);g.director.noise(g.pos,5);
    }
    const impact=g.melee.update(dt,st);
@@ -568,6 +615,8 @@ export class Mission {
  }
  simulate(dt,inp){
   if(this.end)return;
+  this.follow.restore();
+  this.sliceStart=this.time;
   this.time+=dt;this.scoreboard=inp.key('Tab');
   this.smoke.update(dt);
   this.skill.update(dt,!this.mapOpen&&inp.tap('KeyX'));
@@ -579,10 +628,11 @@ export class Mission {
   }
   for(const key of ['intro','cursorTime','reload','swap','heal','heavyCD','inspect','scanCD','droneCD','slide','slideCd','hitTime','hurtTime','msgTime']){
    const old=this[key];if(!old)continue;
-   this[key]=Math.max(0,old-dt*(key==='swap'?3.8:1));
+   this[key]=Math.max(0,old-dt*(key==='swap'?3.8:1)*(this.skill?.timerRate?.(key)??1));
    if(!this[key]&&key==='reload'){
     const diff=Math.min(this.ammo.stock,this.gun.mag-this.ammo.ammo);
     this.ammo.stock-=diff;this.ammo.ammo+=diff;
+    if(diff>0)this.skill?.reloaded?.();
    }
    if(!this[key]&&key==='heal'){this.hp=this.maxHp;this.audio.play('ping');this.msg('治疗完成')}
   }
@@ -614,7 +664,7 @@ export class Mission {
    if(inp.tap('KeyH')&&!this.reload&&!this.melee.busy&&!this.mobility.climbing)this.inspect=this.inspect?0:2.6;
    if(inp.tap('KeyB')&&!this.melee.active&&this.gun.auto){this.ammo.auto=!this.ammo.auto;this.msg(this.ammo.auto?'切换至全自动':'切换至单发',1);this.audio.play('click')}
    if(inp.tap('KeyB')&&!this.melee.active&&this.gun.burst){this.volley=0;this.ammo.burst=!this.ammo.burst;this.msg(this.ammo.burst?'切换至三连发':'切换至单发',1);this.audio.play('click')}
-   if(inp.tap('KeyG')&&!this.heal&&!this.mobility.climbing&&this.meds&&this.hp<this.maxHp){
+   if(inp.tap('KeyG')&&!this.toss&&!this.heal&&!this.mobility.climbing&&this.meds&&this.hp<this.maxHp){
     this.melee.cancel();this.heal=this.healTime;this.meds--;this.reload=0;this.audio.play('switch')
    }
   }
@@ -644,9 +694,11 @@ export class Mission {
    if(inp.tap('Digit4'))this.throw('grenade');
    if(inp.tap('Digit5'))this.throw('c4');
   }
+  this.duty?.update(dt);
   this.ballistics.update(dt);this.explosives(dt);this.director.update(dt);
   this.op?.tick(dt);
   this.echo.update(dt,inp.tap('KeyN'));
+  this.follow.advance(dt);
   if(this.mode===0&&this.stats.intel>=2){
    const inZone=this.exit.pos.distanceTo(this.pos)<5.25&&!this.drone;
    this.extract=inZone?this.extract+dt:0;if(this.extract>=3)this.finish(true,'成功带回数据');
@@ -662,6 +714,7 @@ export class Mission {
  }
  dispose(){
   this.audio.motor(-1,0,false);
+  this.bodyShadow.geometry.dispose();this.bodyShadow.material.dispose();
   if(this.circle){this.circle.material.dispose();this.circle.geometry.dispose()}
   this.ballistics.clear();this.skill.dispose();this.melee.dispose();this.smoke.dispose();this.body?.dispose();this.echo.dispose();this.director.dispose();this.arms.dispose();this.legs.dispose();this.fleet.dispose();this.fx.dispose();
   for(const sh of this.groundShades){sh.geometry.dispose();sh.material.dispose()}

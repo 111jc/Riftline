@@ -7,6 +7,8 @@ import {attachmentSlots,attachmentOptions} from './attachments.js';
 import {Settings,Maximize,Minimize,Box,ChevronRight,ChevronsRight,ChevronLeft,Plus,Keyboard,Volume2,VolumeX,Shield,Check,ShieldCheck,MapPin,Layers,Medal,Hexagon,Radio,PackageOpen,Lock,Mouse,ArrowLeft,ArrowRight,Crosshair,RotateCcw,X,Target,Users,Coins,ScanLine,Navigation,SquareStack,Warehouse,ShieldHalf,Mountain,Swords} from 'lucide';
 import {Power} from 'lucide';
 import {actors,suits,vests,heads,suitSwatches} from './op-actors.js';
+import {V4_LIST,getV4} from './v4/catalog.js';
+import {operatorMissions,missionFor,bankedDuty,dutyText} from './v4/missions.js';
 import {chapters} from './campaign.js';
 import level2 from '../assets/level-2.webp';
 import level3 from '../assets/level-3.webp';
@@ -77,7 +79,8 @@ export function title(){
 }
 const viewMode=[6,4,5,0,7,8,1,2,3];
 const details=['回收情报并撤离','猎杀全部守军','三波终端保卫战','全枪械自由试射','击倒计分 · 快速复活','八波感染潮 · 局间强化','四章连续行动','双点安装 · 限时防守','轮换区域 · 占领计分'];
-const roleNames=operatorSkills.map(s=>s.role);
+const clearedDuties=p=>operatorMissions.filter(m=>bankedDuty(p,m)===m.goal).length;
+const followShortcut=p=>!Object.values(p?.bindings||{}).includes('Backquote');
 const modeArt=i=>`<div class="modeArt" style="--x:${(i%3)*50}%;--y:${Math.floor(i/3)*50}%"></div>`;
 const regionArt=i=>`<div class="zoneArt zone${i}"></div>`;
 const settingLevel=(p)=>btn('levels',icon(Layers)+'AI 难度　<b>'+levels[p.level]+'</b>'+icon(ChevronRight),'levelBtn');
@@ -96,10 +99,10 @@ export function home(p,previous=null){
    <div class="matchOpts">${settingLevel(p)}${btn('rules',icon(Users)+'新建房间'+(teams?'　'+p.teamSize+' v '+p.teamSize:'　自定义规则')+icon(ChevronRight),'matchRule')}</div>
    <p class="brief">${keyText(p,campaign?chapters[p.chapter].intro:mode.desc)}</p>
    ${btn('play','<span>'+(previous?'另开新局':campaign?'进入剧情':'快速开始')+'</span><em>DEPLOY</em>'+icon(ChevronsRight),'primary deploy')}
-   ${previous?btn('continueRun',icon(RotateCcw)+'继续上次对局　'+FIELD_LAYOUT[previous.map].name+'　'+clock(previous.scalar.time),'outline checkpoint'):''}
+   ${previous?btn('continueRun',icon(RotateCcw)+'继续上次对局　'+getV4(previous.actor).name+'　'+FIELD_LAYOUT[previous.map].name+'　'+clock(previous.scalar.time),'outline checkpoint'):''}
   </section>
   <aside class="fieldKit">
-    ${btn('dress',icon(ShieldHalf)+'<div><small>出战干员　·　'+keyName(p,'KeyX')+' '+operatorSkills[p.actor].name+'</small><b>'+actors[p.actor]+'　·　'+suits[p.suit]+'</b></div>'+icon(ChevronRight),'kitLink')}
+    ${btn('dress',icon(ShieldHalf)+'<div><small>出战干员　·　'+keyName(p,'KeyX')+' '+operatorSkills[p.actor].name+'</small><b>'+actors[p.actor]+'</b></div>'+icon(ChevronRight),'kitLink')}
     ${btn('inventory','<img class="gunMini" src="'+GUN_ICONS[p.primary]+'"><div><small>个人仓库</small><b>'+weapons[p.primary].name+'　/　'+weapons[p.secondary].name+'</b></div>'+icon(ChevronRight),'kitLink')}
   </aside>
   ${footer(p)}
@@ -155,20 +158,75 @@ export function matchOptions(p){
 export function chapterBoard(p){
  return box('剧情战役　/　断线追踪',`<div class="chapterBoard">${chapters.map((ch,i)=>btn('chapter',regionArt(ch.map)+'<section><small>CH. 0'+(i+1)+'　/　'+FIELD_LAYOUT[ch.map].name+'</small><b>'+ch.title+'</b><span>'+(i>p.unlocked?'完成上一章后解锁':ch.intro)+'</span></section>'+(i>p.unlocked?icon(Lock):icon(ChevronRight)),i>p.unlocked?'locked':i===p.chapter?'chosen':'',i)).join('')}</div>`,'chaptersPanel')
 }
-export function wardrobe(p,tab){
- const spec=operatorSkills[p.actor];
+const crewOrder=V4_LIST.slice().sort((a,b)=>Number(b.original)-Number(a.original)||a.id.localeCompare(b.id));
+const crewCode=e=>e.original?e.base:e.id;
+function crewRows(p,original){
+ return crewOrder.filter(e=>e.original===original).map(e=>{
+  const i=e.index,m=missionFor(i),done=bankedDuty(p,m)===m.goal;
+  const title=actors[i]+'　/　'+operatorSkills[i].name+(done?'　·　任务已完成':'');
+  return `<button data-act="dressActor" data-val="${i}" aria-pressed="${p.actor===i}" class="${p.actor===i?'chosen':''}" title="${title}">
+    <small>${crewCode(e)}</small><b>${e.name}</b><span>${e.role}</span>${done?icon(Medal,'dutyMedal'):''}${p.actor===i?icon(Check):''}
+  </button>`;
+ }).join('');
+}
+// Re-rendering an outfit should not send the roster back to row one.
+let focusSelection=false,styleScroll=null;
+export function focusCrew(scroll){
+ const list=document.getElementById('crewRows'),selected=list?.querySelector('.chosen');
+ if(!selected)return;
+ list.scrollTop=scroll||0;
+ if(selected.offsetTop<list.scrollTop||selected.offsetTop+selected.offsetHeight>list.scrollTop+list.clientHeight)
+  list.scrollTop=selected.offsetTop-list.clientHeight*.42;
+ if(focusSelection){selected.focus({preventScroll:true});focusSelection=false}
+ const studio=list.closest('.wardrobe'),details=studio.querySelector('.outfit');
+ if(styleScroll){
+  studio.scrollTop=styleScroll.studio;details.scrollTop=styleScroll.details;styleScroll=null;
+ }
+ studio.addEventListener('click',e=>{
+  if(e.target.closest('[data-act=style],[data-act=dressTab]'))
+   styleScroll={studio:studio.scrollTop,details:details.scrollTop};
+ });
+ list.onkeydown=e=>{
+  const rows=Array.from(list.querySelectorAll('button')),n=rows.indexOf(e.target);
+  if(n<0)return;
+  const index={ArrowDown:Math.min(rows.length-1,n+1),ArrowUp:Math.max(0,n-1),Home:0,End:rows.length-1}[e.key];
+  if(Number.isInteger(index)){
+   e.preventDefault();
+   rows[index].focus();
+  }else if(e.key==='Enter'||e.key===' ')focusSelection=true;
+ };
+}
+export function wardrobe(p,tab=1){
+ const spec=operatorSkills[p.actor],entry=getV4(p.actor),order=missionFor(p.actor);
+ const value=bankedDuty(p,order),done=value===order.goal;
  const options=[actors,suits,vests,heads][tab],field=['actor','suit','vest','head'][tab];
- return `<main class="stage studio fitting">${header(4,p)}
+ return `<main class="stage studio fitting fitV4">${header(4,p)}
  <section class="wardrobe">
- <aside>${head('干员整备','OPERATOR')}
- <div class="crew">${actors.map((name,i)=>btn('dressActor',`<small>0${i+1}</small><div><b>${name}</b><span>${roleNames[i]}　·　${operatorSkills[i].name}</span></div>${i===p.actor?icon(Check):''}`,p.actor===i?'chosen':'',i)).join('')}</div></aside>
+ <aside>${head('干员整备','任务 '+clearedDuties(p)+' / '+actors.length)}
+  <div id="crewRows" class="crew" role="group" aria-label="选择出战干员">
+   <div class="crewDivider">V4 原装</div>${crewRows(p,true)}
+   <div class="crewDivider">任务装</div>${crewRows(p,false)}
+  </div>
+ </aside>
  <div class="modelArea"><div class="viewer" id="viewer"></div><div>${btn('spin',icon(RotateCcw)+' 360° 自动旋转','minor')}<small>拖动旋转 · 滚轮缩放</small></div></div>
- <section class="outfit"><small>${roleNames[p.actor]}　 /　 0${p.actor+1}</small><h1>${actors[p.actor]}</h1>
- <section class="aptitude" style="--skill:${spec.color}"><div>${kbd(keyName(p,'KeyX'))} <b>${spec.name}</b> <small>冷却 ${spec.cooldown} 秒</small></div><p>${spec.desc}</p></section>
- ${group('dressTab',['作战服','防弹衣','头部'],tab-1)}
- <div class="wardItems">${options.map((name,i)=>btn('style',`<i style="background:${tab===1?'linear-gradient(114deg,'+suitSwatches[i].map(c=>'#'+c.toString(16).padStart(6,'0')).join(',')+')':'#ffffff0d'}">${tab===1?'':icon(tab===2?Shield:ScanLine)}</i>${name}${p[field]===i?icon(Check):''}`,p[field]===i?'chosen':'',i)).join('')}</div>
- <small>六人受击范围相同。外观自动保存，护甲数值由战术装备决定。</small>
- ${btn('home','完成整备'+icon(ChevronsRight),'primary wide')}</section>
+ <section class="outfit">
+  <div class="crewTitle"><small>${entry.original?'V4 原装':'任务装'}　/　${crewCode(entry)}　·　${spec.role}</small>
+  <h1>${entry.name}<span>${entry.role}</span></h1></div>
+  <section class="aptitude" style="--skill:${spec.color}"><div>${kbd(keyName(p,'KeyX'))} <b>${spec.name}</b> <small>冷却 ${spec.cooldown} 秒</small></div><p>${spec.desc}</p></section>
+  <section class="dutyCard" aria-label="专属任务">
+   <div>${icon(Medal)}<span>专属任务</span><b>${order.name}</b><small>${done?'奖励已领取':'首次完成 +'+order.reward+' 行动币'}</small></div>
+   <p>${order.desc}</p>
+   <div class="dutyTrack"><progress aria-label="专属任务进度" value="${value}" max="${order.goal}"></progress><strong>${done?'已完成':dutyText(order,value)}</strong></div>
+   <small>单机对局结算时累计进度。训练或中途放弃不计。</small>
+  </section>
+  <section class="legacyStyles">
+   <div class="legacyHeader"><b>旧版装扮存档</b><small>仅供旧版使用</small></div>
+   ${group('dressTab',['作战服','防弹衣','头部'],tab-1)}
+   <div class="wardItems">${options.map((name,i)=>btn('style',`<i style="background:${tab===1?'linear-gradient(114deg,'+suitSwatches[i].map(c=>'#'+c.toString(16).padStart(6,'0')).join(',')+')':'#ffffff0d'}">${tab===1?'':icon(tab===2?Shield:ScanLine)}</i>${name}${p[field]===i?icon(Check):''}`,p[field]===i?'chosen':'',i)).join('')}</div>
+  </section>
+  <small>V4 整套穿着，受击范围相同。护甲由装备和规则决定。</small>
+  ${btn('home','完成整备'+icon(ChevronsRight),'primary wide')}
+ </section>
  </section>${footer(p,true)}</main>`
 }
 export function inventory(p,tab){
@@ -178,7 +236,7 @@ export function inventory(p,tab){
    ${cap('当前配装','ACTIVE LOADOUT')}
    <div class="lockerGuns">${[p.primary,p.secondary].map((i,j)=>btn('inspectWeapon','<img alt="" src="'+GUN_ICONS[i]+'"><div><small>'+(j?'副武器':'主武器')+'</small><b>'+weapons[i].name+'</b><span>'+kits[p.kits[i]].name+' / '+skins[p.skin[i]]+'</span></div>'+icon(ChevronRight),'',i)).join('')}</div>
     ${btn('blades',icon(Swords)+'近战武器　/　'+meleeWeapons[p.melee].name+icon(ChevronRight),'outline wide meleeShortcut')}
-   ${btn('dress',icon(ShieldHalf)+actors[p.actor]+'　/　'+suits[p.suit]+'　/　'+vests[p.vest]+icon(ChevronRight),'outline wide')}
+   ${btn('dress',icon(ShieldHalf)+actors[p.actor]+'　/　'+operatorSkills[p.actor].name+icon(ChevronRight),'outline wide')}
    </section><aside>${cap('预设方案','PRESETS')}
    ${[0,1,2].map(j=>{
    const a=p.savedKits[j];
@@ -265,7 +323,9 @@ export function rangeCards(g,category=-1,query=''){
 }
 export function rangeSelector(g){
  const labels=[-1,...displayOrder].map(k=>btn('rangeFamily',k<0?'全部':families[k],k<0?'on':'',k)).join('');
- return box('训练武器库　/　'+weapons.length+' 支','<div class="rangeFilters"><div class="seg">'+labels+'</div><input id="rangeSearch" maxlength="32" placeholder="搜索全部枪械" aria-label="搜索全部训练武器" autocomplete="off"></div><div class="rangeGrid" id="rangeCards">'+rangeCards(g)+'</div><p class="note">选枪后回到训练，不会覆盖主副武器。按 '+keyName(g.profile,'F2')+' 或 Esc 返回。</p>','rangePanel');
+ const follow=btn('follow',icon(g.followMode?Crosshair:ScanLine)+(g.followMode?'切回第一人称':'跟拍干员'),'outline followToggle');
+ const shortcut=followShortcut(g.profile)?'也可用 Esc 下方的反引号键切换跟拍视角。':'';
+ return box('训练武器库　/　'+weapons.length+' 支','<div class="rangeFilters"><div class="seg">'+labels+'</div><input id="rangeSearch" maxlength="32" placeholder="搜索全部枪械" aria-label="搜索全部训练武器" autocomplete="off">'+follow+'</div><div class="rangeGrid" id="rangeCards">'+rangeCards(g)+'</div><p class="note">选枪后回到训练，不会覆盖主副武器。按 '+keyName(g.profile,'F2')+' 或 Esc 返回。'+shortcut+'</p>','rangePanel');
 }
 export function waveOptions(p){
  const choices=[['强化火力','武器伤害 +18%'],['加固防护','护甲上限 +28，立即补满'],['后勤支援','手榴弹上限和医疗包各 +1']];
@@ -371,7 +431,7 @@ export function offer(p,type,i){
  <p>仅使用本地行动币，无真实扣款。</p><div class="actions">${btn('close','取消','outline')+btn('checkout'+type,'确认兑换','primary',i)}</div>`,'pay')
 }
 export function confirmLoad(profile){
- return box('确认恢复本地存档',`<p>存档有 ${profile.coins} 行动币、${profile.gear.length} 件装备和 ${profile.owned.length} 款涂装。恢复将覆盖当前本地账户的进度、奖励和设置。</p><div class="actions">${btn('close','取消','outline')+btn('restore','确认恢复','primary')}</div>`,'pay')
+ return box('确认恢复本地存档',`<p>存档有 ${profile.coins} 行动币、${profile.gear.length} 件装备和 ${profile.owned.length} 款涂装，已完成 ${clearedDuties(profile)} 项干员任务。恢复将覆盖当前本地账户的进度、奖励和设置，并清除未结束的对局。</p><div class="actions">${btn('close','取消','outline')+btn('restore','确认恢复','primary')}</div>`,'pay')
 }
 export function box(name,content,cls=''){
  return `<div class="modal ${cls}"><div class="modalhead">${cap(name)}${btn('close',icon(X),'sys','','关闭')}</div>${content}</div>`
@@ -415,7 +475,7 @@ export function backpack(g){
   return btn('packGun',`<img src="${GUN_ICONS[id]}" alt=""><section><small>${i===0?keyName(p,'Digit1')+'　主武器':i===1?keyName(p,'Digit2')+'　副武器':'训练武器'}${i===g.slot&&!g.melee.active?'　·　使用中':''}</small><b>${w.name}　${w.nick}</b><small>${kits[p.kits[id]].name}　/　${skins[p.skin[id]]}</small></section><strong>${a.ammo} / ${a.stock}</strong>`,i===g.slot&&!g.melee.active?'chosen':'',i)
  }).join('');
  const items=[['Digit4','手榴弹',g.grenades],['Digit5','遥控炸药',g.mine?'已部署':g.charges],['Digit6','烟雾弹',g.smokes],['KeyT','无人机',g.drone?'飞行中':g.droneCD?Math.ceil(g.droneCD)+' s':'就绪'],['KeyG','医疗包',g.meds],['KeyN','断层回声',Math.floor(g.echo.charge*100)+'%']];
- return box('战术背包　/　已暂停',`<div class="packLayout"><section><div class="packVitals">${actors[p.actor]}　·　${suits[p.suit]}　/　${vests[p.vest]}　/　${heads[p.head]}</div><p>生命　${Math.ceil(g.hp)} / ${g.maxHp}　　 护甲　${Math.ceil(g.armor)} / ${g.maxArmor}</p><div class="packGuns">${guns}</div><div class="quickBlade">${btn('packMelee',keyName(p,'KeyV')+'　'+meleeWeapons[p.melee].name,'outline',p.melee)}${btn('packMelee',keyName(p,'Digit3')+'　徒手','outline',0)}</div></section>
+ return box('战术背包　/　已暂停',`<div class="packLayout"><section><div class="packVitals">${actors[p.actor]}　/　${operatorSkills[p.actor].name}</div><p>生命　${Math.ceil(g.hp)} / ${g.maxHp}　　 护甲　${Math.ceil(g.armor)} / ${g.maxArmor}</p><div class="packGuns">${guns}</div><div class="quickBlade">${btn('packMelee',keyName(p,'KeyV')+'　'+meleeWeapons[p.melee].name,'outline',p.melee)}${btn('packMelee',keyName(p,'Digit3')+'　徒手','outline',0)}</div></section>
  <section>${cap('随身物资','SUPPLIES')}<div class="packItems">${items.map(([k,n,v])=>`<div>${kbd(keyName(p,k,true))} ${n}<b>${v}</b></div>`).join('')}</div>
  ${cap('战术装备',p.load.length+' / 3')}<div class="packGear">${p.load.length?p.load.map(id=>`<div title="${gear[id].desc}">${showGear(id)}<small>${gear[id].name}</small></div>`).join(''):'<p>未携带装备，可在大厅仓库中配置。</p>'}</div></section></div>
  <div class="actions"><small>${g.car||g.drone?'返回步战后可以切枪':'点击武器或按 '+keyList(p,['Digit1','Digit2'])+' 切换'}　·　${keyName(p,'F4')} / Esc 返回</small>${btn('resume','继续行动','primary')}</div>`,'packPanel')
@@ -430,7 +490,7 @@ export function help(paused,g,p=g?.profile){
  const title=paused?'行动暂停':'操作指南';
  const label=code=>code==='move'?moveKeys(p):keyList(p,code.split(' '));
  return box(title,`<div class="manual">${controls.map(([heading,...arr])=>`<section><h3>${heading}</h3>${arr.map(([k,n])=>`<div>${kbd(label(k))}<span>${n}</span></div>`).join('')}</section>`).join('')}</div>
- <p class="note">按住 ${label('KeyC')} 蹲下，冲刺时按下可滑铲。面向墙沿按住 ${label('KeyW')} 再按 ${label('Space')} 翻越或攀爬。近战用 ${label('Mouse0')} 轻击、${label('Mouse2')} 重击。<br>${g?keyText(p,modes[g.mode].desc):'画质、帧率和音量均在系统设置里调整。战斗中按 Esc 即可进入设置。'}</p>
+ <p class="note">按住 ${label('KeyC')} 蹲下，冲刺时按下可滑铲。面向墙沿按住 ${label('KeyW')} 再按 ${label('Space')} 翻越或攀爬。近战用 ${label('Mouse0')} 轻击、${label('Mouse2')} 重击。<br>${g?keyText(p,modes[g.mode].desc):'画质、帧率和音量均在系统设置里调整。战斗中按 Esc 即可进入设置。'}${!g||g.mode===3?' 自由训练可用'+(followShortcut(p)?'反引号键或 ':' ')+label('F2')+' 面板切换跟拍。':''}</p>
  <div class="actions">${paused?btn('abort',g.mode===3?'结束训练':'放弃行动','outline')+btn('saveLeave','保存并回大厅','outline')+btn('quit',icon(Power)+'退出游戏','outline')+btn('settings',icon(Settings)+'系统设置','outline')+btn('resume','继续行动'+icon(ChevronsRight),'primary'):btn('keys',icon(Keyboard)+'按键设置','outline')+btn('close','了解','primary')}</div>`,'guide')
 }
 export function quit(active,native){
@@ -438,12 +498,15 @@ export function quit(active,native){
 }
 export function abort(){return box('结束本次行动',`<p>返回作战大厅将放弃本局进度，不发放本局奖励。</p><div class="actions">${btn('home','返回大厅','outline')+btn('resume','继续行动','primary')}</div>`)}
 export function summary(g){
- const {win,reason,coins,xp,training}=g.end,s=g.stats;
+ const {win,reason,coins,xp,training,duty}=g.end,s=g.stats;
  const rows=[['击倒',s.kills],['爆头',s.heads],['命中率',Math.round(100*s.hits/Math.max(1,s.shots))+'%'],['用时',clock(g.time)]];
+ const status=!duty?'':duty.reward?'首次完成，本局奖励含 '+duty.reward+' 行动币':
+   duty.value===duty.goal?'已完成，奖励已领取':dutyText(duty,duty.value);
  return `<div class="modal result"><small>${g.field.name}　 /　${modes[g.mode].name}</small>
  <h1>${training?'训练结束':win?'行动成功':'行动失败'}</h1>
  <p>${reason}</p>
  <div class="rows">${rows.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+ ${duty?`<p class="dutyResult">专属任务　${duty.name}　·　${status}</p>`:''}
  ${training?'':`<p class="gain">${money(coins)}　 + ${xp} XP</p>`}
  <div class="actions">${btn('home','返回大厅','outline')+(win&&g.mode===6&&g.op.ch<3?btn('nextChapter','下一章','primary'):'')+(training?btn('backToGun','返回军械库','outline'):'')+btn('play','再来一局'+icon(ChevronsRight),'primary')}</div></div>`
 }

@@ -1,4 +1,5 @@
 import {actors as actorNames} from './op-actors.js';
+import {dutyText} from './v4/missions.js';
 import * as T from 'three';
 import {keyName,keyText,moveKeys} from './keybindings.js';
 const bound=(g,code)=>keyName(g.profile,code,true);
@@ -342,6 +343,15 @@ export class HUD{
   if(g.mode===0&&g.stats.intel<2){
    for(let j=0;j<2;j++)this.rect(x+22+j*38,71.6,34,2.05,j<g.stats.intel?teal:'#f2f6f287');
   }
+  const duty=g.duty;
+  if(!g.remote&&duty?.enabled&&duty.start<duty.spec.goal){
+   const {spec,value}=duty,progress=dutyText(spec,value),ink=duty.complete?amber:teal;
+   this.glyph('shield',x+7.7,106,15.4,ink,2.05);
+   this.label(spec.name,x+22,106,12.7,white);
+   this.label(duty.complete?'待结算':progress,x+180,106,12.4,ink,'right');
+   this.rect(x+22,117.5,158,2.5,hair);
+   this.rect(x+22,117.5,158*ratio(value,spec.goal),2.5,ink);
+  }
   const timed=clockText(g);
   this.glyph('watch',right-60,34,15.8,urgent?alert:dim,1.98);
   this.number(timed,right,34.75,17.4,urgent?alert:white,'right');
@@ -405,7 +415,7 @@ export class HUD{
   if(g.mine)mark(g.mine.pos,.39,'5',amber);
   if(g.squad)for(const mate of d.allies||[]){
    if(mate.hp<=0||g.smoke?.obscures?.(g.camera.position,mate))continue;
-   projected.copy(mate.pos);projected.y+=2.117;projected.project(g.camera);
+   projected.copy(mate.headAnchor||mate.pos);projected.y+=mate.headAnchor ? .465 : 2.117;projected.project(g.camera);
    if(projected.z<0||projected.z>1||Math.abs(projected.y)>1||Math.abs(projected.x)>1)continue;
    const x=cx*(1+projected.x),y=cy*(1-projected.y);
    if(Math.abs(x-cx)<27&&Math.abs(y-cy)<25)continue;
@@ -515,14 +525,17 @@ export class HUD{
   }
   if(g.skill?.spec){
    const a=g.skill,s=a.spec,x=left+6.17*pitch,live=a.ttl>0,ready=a.ready;
-   const color=ready||live?s.color:dim,remaining=live?a.ttl:a.cd;
+   const empty=a.depleted&&!live;
+   const color=ready||live?s.color:empty?amber:dim,remaining=live?a.ttl:a.cd;
    this.line(x-36,y-8,x-36,y+9,'#d5dfe297',1);
    this.ring(x,y,14.75,'#1524318c',3.4);
    this.ring(x,y,14.75,color,live?2.45:1.75,live?a.ttl/s.duration:a.charge);
-   this.label(ready||live?s.icon:Math.ceil(a.cd),x,y+.35,ready||live?13.1:12.2,color,'center',730);
+   this.label(ready||live?s.icon:empty?'空':Math.ceil(a.cd),x,y+.35,ready||live?13.1:12.2,color,'center',730);
+   if(s.uses)this.label(a.maxUses?'×'+a.uses:'∞',x+14,y-15,11.4,color,'left',710);
    if(g.profile.hints)this.label(bound(g,'KeyX'),x,y+21,11.7,dim,'center');
-   if(ready&&g.profile.hints||live){
-    this.label(live?a.detail+'  '+remaining.toFixed(1)+'s':s.name,x+21,y,12.3,color,'left',660)
+   if(ready&&g.profile.hints||live||empty){
+    const detail=live?a.detail+'  '+remaining.toFixed(1)+'s':empty?'需补给'+(a.cd>0?' · '+Math.ceil(a.cd)+'s':''):s.name;
+    this.label(detail,x+21,y,12.3,color,'left',660)
    }
   }
   c.restore();
@@ -827,13 +840,24 @@ export class HUD{
   this.line(left,top+435,right,top+435,'#e0f3fc48');
   const status=g.respawn>0?'等待复活':g.drone?'侦察机控制':g.car?'驾驶载具':g.mobility?.climbing?'攀爬中':g.prone>.5?'卧姿':'步战';
   this.text(me+'   ·   '+status+'     /     '+(g.melee?.active?g.melee.spec.name:g.gun?.name||''),left,top+459,14.5,white);
-  if(skill?.spec&&!g.remote)this.text(bound(g,'KeyX')+'    '+skill.spec.name+'    /    '+(skill.ttl>0?skill.detail+'   '+skill.ttl.toFixed(1)+' s':skill.ready?'就绪':'冷却 '+Math.ceil(skill.cd)+' s'),right,top+459,14,skill.spec.color,'right');
+  if(skill?.spec&&!g.remote){
+   const stock=skill.maxUses?'  '+skill.uses+'/'+skill.maxUses+' 次':skill.spec.uses?'  不限次数':'';
+   const status=skill.ttl>0?skill.detail+'   '+skill.ttl.toFixed(1)+' s':
+    skill.ready?'就绪':skill.depleted?'需补给'+(skill.cd>0?' · '+Math.ceil(skill.cd)+' s':''):'冷却 '+Math.ceil(skill.cd)+' s';
+   this.text(bound(g,'KeyX')+'    '+skill.spec.name+stock+'    /    '+status,right,top+459,14,skill.spec.color,'right');
+  }
   const shot=g.ballistics?.report;
   if(g.mode===3&&shot?.distance){
    const material={body:'目标',wood:'木质',thinMetal:'薄金属',metal:'金属',glass:'玻璃',dirt:'土壤',concrete:'混凝土',water:'水面',supply:'补给箱',barrel:'油桶',car:'载具'};
    this.text('上次弹着   '+(material[shot.kind]||'地表')+'  '+shot.distance.toFixed(1)+' m    '+Math.round(shot.seconds*1000)+' ms    下坠 '+(shot.drop*100).toFixed(1)+' cm    穿透 '+shot.travel+' 层    动能伤害 '+Math.round(shot.power*100)+'%',left,top+491,13.2,teal);
   }else this.text(g.remote?'本机联机测试    /    服务器计分    ·    地图破坏关闭':g.profile.hints?bound(g,'KeyM')+'   战术地图        '+bound(g,'F4')+'   战术背包        '+bound(g,'F1')+'   按键说明':'',left,top+491,13.4,dim);
   if(g.profile.showFps&&!(g.mode===3&&shot?.distance))this.text((g.screen.grade?.name||'')+'   '+g.screen.width+' × '+g.screen.height+'    '+Math.round(g.screen.fps||0)+' FPS',right,top+491,13.3,dim,'right');
+  if(!g.remote&&g.duty){
+   const {spec,value,enabled,complete,start}=g.duty;
+   const status=!enabled?'训练不计进度':complete?start===spec.goal?'已完成':'待结算  +'+spec.reward+' 行动币':dutyText(spec,value);
+   this.text('专属任务    '+spec.name+'    /    '+spec.desc,left,top+523,13.6,teal);
+   this.text(status,right,top+523,13.6,complete?amber:dim,'right');
+  }
   c.restore();
  }
  respawning(g){

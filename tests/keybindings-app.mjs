@@ -11,6 +11,7 @@ import {bindingIndex,defaultBindings} from '../src/keybindings.js';
 const dir=fileURLToPath(new URL('../src/',import.meta.url));
 const noop=()=>{};
 const substitutes={
+ 'v4/embedded':'','v4/client':'',
  'no-capture':'export const simulation=true,canCapture=()=>false',
  'feedback-panel':'export class FeedbackPanel{close(){}}',
  'audio':'export class Sound{play(){}menuMode(){}motor(){}start(){}set(){}}',

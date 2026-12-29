@@ -2,7 +2,8 @@ import {feedbackSettings} from './feedback-settings.js';
 import {defaultBindings,normalizeBindings} from './keybindings.js';
 import {normalizeAttachments} from './attachments.js';
 import {defaultRoom,roomRules} from './room.js';
-import {heads} from './op-actors.js';
+import {actors,heads,suits,vests} from './op-actors.js';
+import {normalizeDuties} from './v4/missions.js';
 import {FIELD_LAYOUT} from './field-layout.js';
 import {weapons,kits,tunedGun} from './gun-data.js';
 export {weapons,kits,tunedGun};
@@ -31,7 +32,7 @@ export const clock=t=>String(Math.floor(t/60)).padStart(2,0)+':'+String(Math.flo
 export const storeKey='riftline.local.v1';
 export const defaults={
  map:0,mode:0,level:1,primary:0,secondary:5,melee:1,actor:0,suit:0,vest:1,head:0,
- coins:600,xp:0,kills:0,wins:0,runs:0,boxes:0,chapter:0,unlocked:0,
+ coins:600,xp:0,kills:0,wins:0,runs:0,boxes:0,chapter:0,unlocked:0,duties:normalizeDuties(),
  quality:3,limit:1,resolution:100,fov:72,sensitivity:1,sound:70,music:35,
  showFps:1,autoScale:1,shake:65,hints:1,driveMode:1,pointerGuard:1,bindings:{...defaultBindings},
  teamSize:6,teamGoal:40,feedback:feedbackSettings(),room:{...defaultRoom},
@@ -42,7 +43,7 @@ export function normalize(data){
  const p=structuredClone(defaults);
  if(!data||typeof data!=='object')return p;
  const int=(n,m)=>Number.isInteger(n)&&n>=0&&n<=m;
- const ranges={melee:9,map:FIELD_LAYOUT.length-1,level:levels.length-1,mode:modes.length-1,actor:5,suit:7,vest:4,head:heads.length-1,driveMode:2,pointerGuard:2,teamSize:8,teamGoal:80,chapter:3,unlocked:3,primary:weapons.length-1,secondary:weapons.length-1,quality:5,limit:4,autoScale:1,showFps:1,hints:1,premium:2,sound:100,music:100,shake:100};
+ const ranges={melee:9,map:FIELD_LAYOUT.length-1,level:levels.length-1,mode:modes.length-1,actor:actors.length-1,suit:suits.length-1,vest:vests.length-1,head:heads.length-1,driveMode:2,pointerGuard:2,teamSize:8,teamGoal:80,chapter:3,unlocked:3,primary:weapons.length-1,secondary:weapons.length-1,quality:5,limit:4,autoScale:1,showFps:1,hints:1,premium:2,sound:100,music:100,shake:100};
  for(const k of Object.keys(p))if(typeof p[k]==='number'&&int(data[k],ranges[k]??9999999999))p[k]=data[k];
  p.sensitivity=Number.isFinite(data.sensitivity)?clamp(data.sensitivity,.2,2.6):1;
  p.fov=clamp(p.fov,55,90);p.resolution=clamp(p.resolution,50,100);
@@ -53,6 +54,7 @@ export function normalize(data){
  p.teamSize=[4,6,8].includes(p.teamSize)?p.teamSize:6;
  p.teamGoal=[20,40,60].includes(p.teamGoal)?p.teamGoal:40;
  p.chapter=Math.min(p.unlocked,p.chapter);
+ p.duties=normalizeDuties(data.duties);
  const ids=(name,filter)=>[...new Set(list(name).filter(n=>int(n,weapons.length*10-1)&&filter(n)))];
  p.gear=ids('gear',i=>i<9);p.load=ids('load',i=>p.gear.includes(i)).slice(0,3);
  p.owned=ids('owned',i=>i<weapons.length*10&&i%10>0&&i%10<=7);

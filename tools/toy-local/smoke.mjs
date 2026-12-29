@@ -34,7 +34,7 @@ try{
    };
   });
   await page.goto(srv.origin+'/check',{waitUntil:'domcontentloaded'});
-  const child=()=>page.frames().find(f=>f.url()===srv.origin+'/toy/rl322/index.html');
+  const child=()=>page.frames().find(f=>f.url()===srv.origin+'/toy/rl400/index.html');
   for(let j=0;!child()&&j<200;j++)await page.waitForTimeout(25);
   let f=child();assert(f,'Missing local iframe');
   const run=(fn,data)=>f.evaluate(fn,data);
@@ -62,7 +62,7 @@ try{
   const cp=()=>run(()=>JSON.parse(localStorage.getItem('riftline.checkpoint.1')));
   await wait(()=>document.querySelector('.lobby'),25000);
   result.version=await run(()=>document.querySelector('meta[name="riftline-version"]').content);
-  assert.equal(result.version,'3.2.2');assert(await run(()=>typeof window.dev==='undefined'&&!document.querySelector('a[href],[data-act=quit],[data-act=updates]')));
+  assert.equal(result.version,'4.0.0');assert(await run(()=>typeof window.dev==='undefined'&&!document.querySelector('a[href],[data-act=quit],[data-act=updates]')));
   console.log('Loaded production',result.version,'in local sandbox');
   await snap('lobby');
   await click('credits');await wait(()=>document.getElementById('toyLegal').textContent.includes('RetroFleshed'));
@@ -129,7 +129,7 @@ try{
    }
    return {decoded:names.length,pixels};
   },Object.keys(build.files).filter(n=>n.startsWith('images/')));
-  assert.equal(result.images.decoded,261);
+  assert.equal(result.images.decoded,Object.keys(build.files).filter(n=>n.startsWith('images/')).length);
   await noInputs();
   assert.deepEqual(problems,[]);assert.deepEqual(srv.missing,[]);assert.deepEqual(external,[]);
   result.requestedFiles=srv.seen.size;

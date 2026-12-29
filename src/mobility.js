@@ -124,7 +124,10 @@ function face(p,x,z,b,reach){
   if(end<=Math.max(0,edge)+.013)return null;
   const dot=Math.abs(tx>tz?x:z);
   if(dot<.38)return null;
-  return {box:b,edge,end,dot,top:b.y1};
+  // Local left = (z,-x). Solve the contacted plane at a lateral offset,
+  // so the near and far hands meet the same oblique lip at different depths.
+  const edgeAngle=Math.atan(tx>tz?-z/x:x/z);
+  return {box:b,edge,end,dot,top:b.y1,edgeAngle};
 }
 const WALL='这里太高，先找垫脚点', GLASS='先打碎窗玻璃，再翻入',
   LOW_SPACE='上方空间不足', BLOCKED='落脚点被挡住，换个位置';
@@ -223,6 +226,7 @@ function solve(g,options={}){
           return reject(BLOCKED);
         const plan={
           start:p.clone(),stop:vec(x,y,z),dir:vec(dx,0,dz),ledge,near,top,length,tuck,
+          depth,edgeDot:dot,edgeAngle:hit.edgeAngle||0,
           kind:vault?'vault':'mantle',origin:box,dynamic:hit.dynamic,solids:objects,
           revision:f.revision??0,landingEye:low?1.01:1.62,low,
           eye:clamp(g.eye||1.62,.76,1.66),yaw,
@@ -304,6 +308,14 @@ export class Mobility{
     state.climbReach=this.plan?this.plan.ledge:0;
     state.grabDistance=this.plan?this.plan.ledge-(poseAt.distance||0):0;
     state.grabHeight=this.plan?this.plan.top-g.eyePos.y:0;
+    const plan=this.plan;
+    state.climbTuck=!!plan?.tuck;
+    state.climbDepth=plan?.depth??0;
+    state.climbEdgeAngle=plan?.edgeAngle??0;
+    state.climbEdgeDot=plan?.edgeDot??1;
+    state.climbStartY=plan?.start.y??0;
+    state.climbLandingY=plan?.stop.y??0;
+    state.climbEndReach=plan?plan.length-plan.ledge:0;
   }
   begin(plan){
     const g=this.g;

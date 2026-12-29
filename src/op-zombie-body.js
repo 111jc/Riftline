@@ -1,5 +1,5 @@
 import {Tailor} from './op-rig.js';
-import {TAU,PI,HALF,cloth,rubber,iron,surface,lit,tone} from './op-geometry.js';
+import {TAU,PI,HALF,cloth,rubber,iron,surface,lit,tone,smooth} from './op-geometry.js';
 
 const sides=[-1,1],front=[0,PI,0];
 const flesh=hex=>surface(hex,.73,.015,19),shell=hex=>surface(hex,.53,.11,20);
@@ -49,13 +49,23 @@ function fray(g,x,y,z,width,drop,m){
       [width*.121,width*.094,width*.018],j%3===1?tone(m,.73):m,6);
   }
 }
+function infectedLegWeights(j,y){
+  if(y>.923)return [j,0,.86*smooth((y-.923)/.099)];
+  if(y<.22)return [j+1,j+2,1-smooth((y-.12)/.10)];
+  return [j,j+1,1-smooth((y-.465)/.162)];
+}
 function thigh(g,v,s){
   const bulk=v===2,slim=v===1,c=trousers[v],r=bulk?92:slim?75:85;
-  g.loft([
-    [-471,0,0,r*.72,r*.76,.62],[-428,0,0,r*.78,r*.87],[-368,0,5,r*.88,r*.95],
-    [-302,0,5,r*.9,r*1.08,.86],[-263,0,3,r*.85,r*1.01,.71],[-228,0,7,r*.94,r*1.1],
-    [-149,0,4,r*1.05,r*1.24],[-63,0,0,r*1.13,r*1.35],[12,0,3,r*1.08,r*1.21]
-  ],c,g.detail>1?11:8,.91,5.15);
+  // One continuous under-shell through the knee; hard accessories keep their original bones.
+  const j=g.joint,calf=bulk?77:slim?58:65;
+  g.skinRegion('infectedLeg'+(s<0?'L':'R'),(x,y,z)=>infectedLegWeights(j,y),soft=>soft.loft([
+    [-842,0,0,calf*.61,calf*.65],[-801,0,2,calf*.74,calf*.79],[-778,0,0,calf*.78,calf*.82],
+    [-723,0,10,calf*.76,calf*.87],[-651,0,12,calf*.94,calf*1.14],[-586,0,9,calf*1.02,calf*1.13],
+    [-520,0,6,calf*.94,calf*1.05],[-487,0,0,calf,calf],[-461,0,0,calf*.99,calf*.98],
+    [-445,0,0,Math.max(calf*.96,r*.77),Math.max(calf*.96,r*.80)],[-429,0,0,r*.78,r*.87],
+    [-368,0,5,r*.88,r*.95],[-302,0,5,r*.9,r*1.08,.86],[-263,0,3,r*.85,r*1.01,.71],
+    [-228,0,7,r*.94,r*1.1],[-149,0,4,r*1.05,r*1.24],[-63,0,0,r*1.13,r*1.35],[28,0,3,r*1.08,r*1.21]
+  ],c,g.detail>1?14:10,.91,2.7));
   if(!g.detail)return;
   if(!slim){
     g.box(s*(r-7),-189,2,45,145,123,bulk?web:pocket,0,[.19,s*.05,s*.08]);
@@ -79,11 +89,12 @@ function thigh(g,v,s){
 function shank(g,v,s){
   const bulk=v===2,runner=v===1,r=bulk?77:runner?58:65,exposed=runner||(!bulk&&s<0);
   const m=exposed?skin[v]:trousers[v];
-  g.loft([
-    [-397,0,0,r*.61,r*.65],[-356,0,2,r*.74,r*.79],[-333,0,0,r*.78,r*.82,.71],
-    [-278,0,10,r*.76,r*.87],[-206,0,12,r*.94,r*1.14],[-141,0,9,r*1.02,r*1.13],
-    [-75,0,6,r*.94,r*1.05],[-13,0,0,r*1.04,r*1.01],[36,0,0,r*.96,r*.91]
-  ],m,10,.91,exposed?2:4.6);
+  // Exposed infected tissue is a thin colour/material overlay on the continuous leg.
+  if(exposed)g.skinRegion('infectedCalfSurface'+(s<0?'L':'R'),(x,y,z)=>infectedLegWeights(g.joint-1,y),soft=>soft.loft([
+    [-397,0,0,r*.61+3,r*.65+3],[-356,0,2,r*.74+3,r*.79+3],[-333,0,0,r*.78+3,r*.82+3,.71],
+    [-278,0,10,r*.76+3,r*.87+3],[-206,0,12,r*.94+3,r*1.14+3],[-141,0,9,r*1.02+3,r*1.13+3],
+    [-75,0,6,r*.94+3,r*1.05+3],[-13,0,0,r*1.04+3,r*1.01+3],[20,0,0,r*.96+3,r*.91+3]
+  ],m,10,.91,2));
   g.ball(0,-9,-46,r*.86,r*1.06,r*.45,bulk?bark[v]:m,8,5);
   if(!g.detail)return;
   if(exposed){
@@ -141,12 +152,16 @@ function spine(g,v){
   const big=v===2,runner=v===1,worker=v===0;
   const chest=big?232:runner?174:185,waist=big?183:runner?121:137;
   const body=worker?cloths[v]:skin[v];
-  g.loft([
+  // Lower rings reach into the existing pelvis; those rings use the same hip weight.
+  // The single connected surface then fades across the articulated waist.
+  const j=g.joint,pelvisScale=big?1.1:runner?.91:1;
+  g.skinRegion('infectedTorso',(x,y,z)=>[0,j,smooth((y-.995)/.225)],soft=>soft.loft([
+    [-146,0,8,122*pelvisScale,85,.62],[-113,0,5,157*pelvisScale,105],[-78,0,3,155*pelvisScale,103],
     [-36,0,-1,waist+10,109,.64],[12,0,4,waist+15,111],[86,0,4,waist-2,104],
     [141,0,7,waist,106],[219,0,10,chest-31,125],[274,0,13,chest-11,big?158:137],
     [336,0,14,chest,big?166:141],[394,0,14,chest+13,big?164:136],[432,0,14,chest+8,114],
     [458,0,10,chest-26,103],[488,0,0,104,81],[518,0,-23,70,69]
-  ],body,g.detail>1?15:10,.87,4.9);
+  ],body,g.detail>1?15:10,.87,3.3));
   g.loft([[424,0,11,90,79],[471,0,-14,82,81],[517,0,-35,63,69],[576,0,-57,55,66]],
     skin[v],10,.97,2);
   if(worker){
@@ -248,11 +263,27 @@ function spine(g,v){
   }
 }
 
-function shoulder(g,v,s){
+function shoulder(g,v,s,bodyJoint){
   const big=v===2,runner=v===1,r=big?92:runner?57:68;
-  g.loft([[-343,0,0,r*.62,r*.63],[-292,0,0,r*.74,r*.69],[-221,0,3,r*.84,r*.98],
-    [-159,0,0,r*.95,r],[-84,0,0,r,r],[-21,0,0,r*1.13,r*1.11],[26,0,0,r*1.06,r],[56,0,0,r*.61,r*.6]],
-    v===0?cloths[v]:skin[v],10,.93,5.3);
+  const j=g.joint,len=runner?361:big?323:298,lower=big?86:runner?51:56;
+  const weights=(x,y,z)=>{
+    if(y>1.385)return [j,bodyJoint,.76*smooth((y-1.385)/.112)];
+    const wrist=(1132-len)/1000;
+    if(y<wrist+.082)return [j+1,j+2,1-smooth((y-wrist+.018)/.10)];
+    return [j,j+1,1-smooth((y-1.055)/.154)];
+  };
+  g.skinRegion('infectedArm'+(s<0?'L':'R'),weights,soft=>soft.loft([
+    [-308-len-11,0,0,lower*.69,lower*.69],[-308-len+31,0,0,lower*.73,lower*.73],
+    [-308-len*.61,0,5,lower*.86,lower*.88],[-308-len*.44,0,8,lower*1.06,lower],
+    [-382,0,6,lower*1.11,lower*1.1],[-331,0,0,lower,lower],[-308,0,0,lower*.88,lower*.93],
+    [-285,0,0,r*.74,r*.69],[-221,0,3,r*.84,r*.98],[-159,0,0,r*.95,r],[-84,0,0,r,r],
+    [-21,0,0,r*1.13,r*1.11],[26,0,0,r*1.06,r],[56,0,0,r*.61,r*.6]
+  ],skin[v],g.detail>1?14:10,.93,2.4));
+  // Keep the worker's worn textile upper sleeve on the same smoothly weighted shell.
+  if(v===0)g.skinRegion('infectedSleeve'+(s<0?'L':'R'),weights,soft=>soft.loft([
+    [-294,0,0,r*.74+3,r*.69+3],[-221,0,3,r*.84+3,r*.98+3],[-159,0,0,r*.95+3,r+3],
+    [-84,0,0,r+3,r+3],[-21,0,0,r*1.13+3,r*1.11+3],[26,0,0,r*1.06+3,r+3],[56,0,0,r*.61+3,r*.6+3]
+  ],cloths[v],10,.93,2.3));
   if(big){
     const outer=s<0?138:103;
     g.ball(s*23,-15,2,outer,outer,outer,bark[v],9,6);
@@ -284,9 +315,7 @@ function shoulder(g,v,s){
 }
 function forearm(g,v,s){
   const big=v===2,runner=v===1,len=runner?361:big?323:298,r=big?86:runner?51:56;
-  g.loft([[-len-11,0,0,r*.69,r*.69],[-len+31,0,0,r*.73,r*.73],
-    [-len*.61,0,5,r*.86,r*.88],[-len*.44,0,8,r*1.06,r],[-74,0,6,r*1.11,r*1.1],
-    [-23,0,0,r,r],[23,0,0,r*.82,r*.91]],skin[v],10,.86,4);
+  // Base forearm is generated in shoulder() as one connected, weighted surface.
   if(big){
     g.loft([[-297,0,0,81,80],[-269,0,0,92,94],[-181,0,0,111,115],[-77,0,0,118,113],
       [-41,0,0,95,85]],bark[v],10,.75,8);
@@ -425,12 +454,13 @@ export function infectedPattern(type,detail){
     t.part('shin'+tag,'leg'+tag,[s*104,545,0],g=>shank(g,type,s));
     t.part('boot'+tag,'shin'+tag,[s*104,112,0],g=>foot(g,type,s));
   }
+  const bodyJoint=t.nodes.length;
   t.part('body','hip',[0,1030,0],g=>spine(g,type));
   t.part('head','body',[0,1520,-56],g=>cranium(g,type));
   t.part('jaw','head',[0,1585,-115],g=>mandible(g,type));
   for(const s of sides){
     const tag=s<0?'L':'R',x=s*[185,172,228][type];
-    t.part('upper'+tag,'body',[x,1440,0],g=>shoulder(g,type,s));
+    t.part('upper'+tag,'body',[x,1440,0],g=>shoulder(g,type,s,bodyJoint));
     t.part('lower'+tag,'upper'+tag,[x,1132,0],g=>forearm(g,type,s));
     t.part('hand'+tag,'lower'+tag,[x,1132-[298,361,323][type],0],g=>claw(g,type,s));
   }

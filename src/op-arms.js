@@ -331,6 +331,44 @@ const cradleY={
 };
 const limit=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
 const directLoad=action=>action==='launcher'||action==='breach'||action==='fixed';
+// Camera-space glove fit, measured against the rendered front furniture.
+// Offsets in mm. The shared world-rig table and gun transforms stay intact.
+const closeCradle={
+  11:[0,6,0],12:[0,2,0],16:[0,2,0],20:[0,4,0],37:[0,2,64],55:[0,15,23],
+  64:[0,5,0],142:[-6,12,48],145:[0,8,30]
+};
+const raiseCradle={15:7,28:9,32:5,46:8,50:8,63:2,88:9,148:2,161:6};
+// Local rotations of the hand *around* the feed anchor, in degrees. Side
+// boxes, platter magazines, shells and long launch tubes each have a
+// different free side from which the palm can approach without hyperflexion.
+const feedSeat={
+  4:[0,25,60],14:[-49,-29,0],59:[-49,-29,0],111:[90,0,-30],
+  112:[-26,27,85],113:[0,25,60],114:[-26,27,85],115:[-30,50,60],
+  116:[0,25,60],117:[0,43,69],119:[0,25,60],136:[0,25,87],151:[15,0,-90]
+};
+const drumSeat=[0,25,60];
+function fitViewGrip(frame,spec,id){
+  if(closeCradle[id]&&!spec.attachments?.[1]){
+    const [x,y,z]=closeCradle[id];
+    frame.support='slim';
+    frame.hold.x+=x*.001;frame.hold.y+=y*.001;frame.hold.z+=z*.001;
+  }else if(raiseCradle[id]&&!spec.attachments?.[1]){
+    frame.support='support';
+    frame.hold.y+=raiseCradle[id]*.001;
+  }
+  if(id===113||id===116||id===117){
+    frame.pose='slim';
+    frame.roundGrip=.010;
+  }
+  if(id===151){
+    // The DP-27 disc centre is not a handhold. Pinch the near rolled lip,
+    // rotating the local offset with the pan while leaving its path intact.
+    frame.pose='vertical';
+    frame.rimGrip=new T.Vector3(-.119,-.006,-.065);
+  }
+  const seat=feedSeat[id]||(spec.action==='drum'?drumSeat:null);
+  if(seat)orientation(frame.seatQ,seat[0]*PI/180,seat[1]*PI/180,seat[2]*PI/180);
+}
 const angle=new T.Euler();
 const orientation=(q,x,y,z)=>q.setFromEuler(angle.set(x,y,z,'YXZ'));
 function gripFrame(spec,rig,id){
@@ -544,8 +582,11 @@ function exchange(mag,used,rig,t,frame,topLoad,helix,belt,drum,heel,bullpup,reta
 // muzzle position are in camera space, independent of the world's current FOV.
 export function createArms(scene,appearance){
   const material=finish();
+  const fieldKit=appearance?.actor!=null;
   const root=new T.Group();root.name='First-person rig';
-  const [left,right]=hands(material,appearance);
+  // Imported weapon pigment and sight coatings must never touch the gloves.
+  const handMaterial=fieldKit?finish():material;
+  const [left,right]=hands(handMaterial,appearance);
   const dot=glass(false),scope=glass(true);
   let light=null;
   const shells=ejected(scene,material);
@@ -579,6 +620,7 @@ export function createArms(scene,appearance){
     dot.visible=spec.scope!=='marksman';scope.visible=false;root.visible=true;
     rig.mag.visible=!!spec.loadedRound||!(spec.action==='pump'||spec.action==='tubeLoad'||spec.fixedBolt||directLoad(spec.action));
     frame=gripFrame(spec,rig,index);
+    if(fieldKit)fitViewGrip(frame,spec,index);
     spent=releasedCopy(rig);
     elapsed=90;lastKick=0;lastAmmo=-1;lastLoad=0;drumStep=0;spin=0;firedBore=0;
     right.position.set(0,0,0);right.rotation.set(0,0,0);
@@ -586,7 +628,7 @@ export function createArms(scene,appearance){
   function update(dt,state={}){
     const {time=0,ads=0,speed=0,sprint=0,crouch=0,slide=0,recoil=0,reload=0,air=0,
       swayX=0,swayY=0,swap=0,inspect=0}=state;
-    material.userData.gear.gearWrist.value.set(time,state.yaw||0,speed);
+    handMaterial.userData.gear.gearWrist.value.set(time,state.yaw||0,speed);
     if(gearQuality.value>=2){
       light??=scene.children.find(node=>node.isDirectionalLight);
       if(light){
@@ -797,9 +839,12 @@ export function createArms(scene,appearance){
       mag.visible=stay?(reload>0||!empty):stage>0&&stage<1&&u>.035&&u<.726&&
         (!frame.backTube||magNow.z>frame.breech+.021);
       if(frame.backTube)magNow.z=Math.max(magNow.z,frame.breech+.021);
+      if(frame.roundGrip)magNow.add(gripPivot.set(0,frame.roundGrip,0).applyQuaternion(mag.quaternion));
       contactQ.multiplyQuaternions(mag.quaternion,frame.seatQ);
       grab=frame.backTube?pulse(reload,.023,.193,.561,.887):pulse(reload,.074,.182,.736,.928);
-      relax=spec.loadedRound?0:.57*pulse(u,.716,.817,.841,1);
+      // Keep the V4 fingertips on the round through the final visible feed
+      // sample. The receiver then occludes it and the fingers can open.
+      relax=spec.loadedRound?0:.57*pulse(u,fieldKit ? .726 : .716,.817,.841,1);
     }else if(shotgun){
       const stage=clamp((reload-.112)/.65);
       const missing=Math.max(1,Math.min(spec.capacity-Math.max(0,ammo),state.stock??spec.capacity));
@@ -822,7 +867,7 @@ export function createArms(scene,appearance){
         carryMag(spent,frame.anchor,-.077*away-.018*(1-push),-.003-.069*away+.004*push,
           .005+.012*away-.044*push,-.25*away,.12*away,-.245*away);
       }
-      relax=.47*pulse(u,.693,.801,.819,1);
+      relax=.47*pulse(u,fieldKit ? .698 : .693,.801,.819,1);
       grab=pulse(reload,.006,.107,.762,.941);
       magNow.applyQuaternion(mag.quaternion).add(mag.position);
       contactQ.multiplyQuaternions(mag.quaternion,frame.seatQ);
@@ -858,6 +903,7 @@ export function createArms(scene,appearance){
       contactQ.multiplyQuaternions(mag.quaternion,frame.seatQ);
       relax=ammo>0?.54*pulse(reload,.376,.402,.41,.441):.82*pulse(reload,.322,.364,.383,.433);
     }
+    if(frame.rimGrip)magNow.add(gripPivot.copy(frame.rimGrip).applyQuaternion(mag.quaternion));
     const transition=sin(grab*PI);
     coupler.copy(frame.hold);
     if(pump)coupler.z+=rig.pump.position.z;
@@ -905,6 +951,10 @@ export function createArms(scene,appearance){
   return {set,update,muzzle,boreDir,root,dispose(){
     root.removeFromParent();scope.removeFromParent();shells.dispose();
     material.dispose();
+    if(handMaterial!==material)handMaterial.dispose();
     for(const obj of [scope,dot]){obj.geometry.dispose();obj.material.dispose();}
   }};
 }
+
+// First- and third-person rigs share the exact grip offsets and magazine path.
+export {gripFrame,releasedCopy,exchange,showSpent,pivot,carryMag,charging,directLoad};

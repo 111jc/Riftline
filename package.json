@@ -1,11 +1,19 @@
 {
   "name": "riftline",
-  "version": "3.2.2",
+  "version": "4.0.0",
   "private": true,
   "license": "LicenseRef-MITNC-1.0",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
+    "duel": "node duel/run.mjs",
+    "duel:league": "node duel/league.mjs",
+    "duel:train": "node duel/run.mjs --practice",
+    "duel:studio": "node duel/build.mjs",
+    "duel:demo": "node duel/run.mjs && node duel/build.mjs",
+    "duel:export": "node duel/export.mjs",
+    "test:duel": "node tests/duel.mjs",
+    "test:duel-ui": "node tests/duel-ui.mjs",
     "arena": "node tools/build.mjs --arena && node server/play.mjs",
     "maps:build": "node tools/bake-collisions.mjs",
     "test:arena": "node tools/bake-collisions.mjs --check && node tests/server-field.mjs && node tests/team-rules.mjs && node tests/team-arena.mjs && node tests/arena-explosions.mjs && node tests/session.mjs && node tests/arena-host.mjs && node tests/arena-link.mjs",
@@ -28,7 +36,10 @@
     "ws": "8.23.4"
   },
   "devDependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@noble/hashes": "2.0.1",
     "esbuild": "0.27.7",
-    "playwright-core": "1.64.1"
+    "playwright-core": "1.64.1",
+    "quickjs-emscripten-core": "0.32.0"
   }
 }

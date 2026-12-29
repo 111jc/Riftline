@@ -3,6 +3,7 @@ import {clamp} from './op-geometry.js';
 import {attachDetail,materialLibrary,materialSample,materialNormal,materialShading} from './op-material-detail.js';
 import {extras} from './arsenal.js';
 import {outfit,suitSwatches} from './op-actors.js';
+import {viewDeclarations,viewGlove,viewSkin} from './v4/firstperson-material.js';
 
 const texts=[
   'AR-31','V9','MR-72','S12','LMG-6','P17',
@@ -243,6 +244,9 @@ const fragment=`
       albedo*=1.+score*.61+(cut.g-.5)*.18;
     }
   }
+  #ifdef RIFT_VIEW_KIT
+  ${viewGlove}
+  #else
   if(abs(vGear.z-16.)<.18){
     // Tailoring in anatomical rest coordinates so lettering and piping do
     // not slide when the hand rolls off a magazine into a new grasp.
@@ -283,10 +287,12 @@ const fragment=`
     albedo=faceMat*(.99+.18*fine*knit+.41*grain+.17*(cut.g-.5)+.26*score);
     rgh=.78+.16*grain-.095*patchMask;
   }
+  #endif
   if(abs(mask-4.)<.4)totalEmissiveRadiance+=albedo*2.1;
   if(mask>7.5)totalEmissiveRadiance+=albedo*.12;
   totalEmissiveRadiance+=gearHit*vec3(.42,.085,.036);
   ${materialSample}
+  ${viewSkin}
   diffuseColor.rgb=albedo;
   float roughnessFactor=clamp(rgh,.09,1.);
   float metalnessFactor=met;
@@ -308,7 +314,7 @@ export function finish(skin=0,actor=false){
     Object.assign(shader.uniforms,uniforms);
     shader.vertexShader='attribute vec4 gear;\n'+declarations+shader.vertexShader.replace(
       '#include <uv_vertex>', '#include <uv_vertex>\nvGear=gear;vGearUV=uv;gearPosition=position;gearWeight=abs(normal*normal*normal);gearWeight/=max(.001,dot(gearWeight,vec3(1.)));');
-    shader.fragmentShader=declarations+
+    shader.fragmentShader=declarations+viewDeclarations+
       'uniform sampler2D gearAtlas,gearBrand;\nuniform float gearSkin,gearHit,gearTeam,gearSuit;\nuniform vec3 gearBase,gearTrim,suitFabric,suitWebbing,suitPlate,suitMark;\n'+materialLibrary+
       shader.fragmentShader.replace('#include <roughnessmap_fragment>',fragment).replace('#include <metalnessmap_fragment>','')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+materialNormal)
@@ -341,7 +347,7 @@ export function finish(skin=0,actor=false){
         diffuseColor.a=1.;
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey=()=> 'rift-gear-3-'+mat.defines.OP_SURFACE;
+  mat.customProgramCacheKey=()=> 'rift-gear-3-'+mat.defines.OP_SURFACE+(mat.defines.RIFT_VIEW_KIT?'-view':'');
   setFinish(mat,skin);
   return mat;
 }

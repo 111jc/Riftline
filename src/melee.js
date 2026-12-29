@@ -3,10 +3,11 @@ import {PI,TAU,clamp,ramp} from './op-geometry.js';
 import {meleeWeapons,meleeSpec,meleeContact} from './melee-data.js';
 import {toolModel} from './melee-gear.js';
 import {createHandRig,gloveDisplay} from './melee-hands.js';
+import {traversalHands} from './v4/firstperson-traversal.js';
 
 export {meleeWeapons};
-export function createMeleeModel(id=1,skin=0){
-  const model=id===0?gloveDisplay():toolModel(meleeSpec(id).id,skin);
+export function createMeleeModel(id=1,skin=0,appearance=null){
+  const model=id===0?gloveDisplay(appearance):toolModel(meleeSpec(id).id,skin);
   model.name=meleeSpec(id).name;
   model.userData.meleeId=meleeSpec(id).id;
   if(id===7)model.rotation.y=1.15;
@@ -172,6 +173,10 @@ export class Melee{
     this.root.visible=true;
     if(this.tool)this.tool.visible=false;
     if(this.leftTool)this.leftTool.visible=false;
+    if(this.appearance.actor!=null){
+      this.root.userData.traversal=traversalHands(this,state);
+      return;
+    }
     const reach=Math.max(.25,Math.min(1.2,state.climbReach||.66));
     const rise=Math.max(0,Math.min(1.25,(state.climbHeight??1.15)-.76));
     const pitch=state.pitch||0,yaw=(state.yaw||0)-(state.climbYaw??state.yaw??0);
@@ -289,7 +294,7 @@ export class Melee{
       if(!this.prevClimb)this.cancel();
       this.prevClimb=true;this.climb(state);return null;
     }
-    if(this.prevClimb){this.prevClimb=false;this.draw=0;}
+    if(this.prevClimb){this.prevClimb=false;this.draw=0;delete this.root.userData.traversal;}
     this.root.visible=this.active;
     if(!this.active)return null;
     const m=this.spec;

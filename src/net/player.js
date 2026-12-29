@@ -3,6 +3,7 @@ import {held,keyMask,extraMask} from '../input-bits.js';
 import {weapons,tunedGun} from '../gun-data.js';
 import {Recoil} from '../recoil.js';
 import {Mobility} from '../mobility.js';
+import {V4_IDS} from '../v4/catalog.js';
 
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const mask=n=>Number.isInteger(n)&&n>=-2147483648&&n<=4294967295;
@@ -47,11 +48,12 @@ export class ArenaPlayer{
   constructor(arena,id,team,loadout){
     this.id=id;this.team=team;this.arena=arena;
     this.field=arena.field;
-    this.actor=Number.isInteger(loadout?.actor)?clamp(loadout.actor,0,5):0;
+    this.actor=Number.isInteger(loadout?.actor)?clamp(loadout.actor,0,V4_IDS.length-1):0;
     const primary=validGun(loadout?.primary)?loadout.primary:0;
     let secondary=validGun(loadout?.secondary)?loadout.secondary:5;
     if(secondary===primary)secondary=primary===5?0:5;
     this.loadout=[primary,secondary];
+    this.switchTicks=Math.ceil(.23*arena.hz);
     this.inventory=this.loadout.map(i=>({gun:tunedGun(i,0,[])}));
     this.pos=vec();this.velocity=vec();this.eyePos=vec();
     this.controls=new Controls();this.kick=new Recoil();
@@ -69,6 +71,7 @@ export class ArenaPlayer{
   clearKick(){this.kick.reset();this.volley=this.buffer=this.recoil=0}
   spawn(x,z){
     const {rules,tick}=this.arena;
+    this.firedTick=-1;
     this.slot=0;this.nextFire=tick;this.switchAt=tick;this.lastInput=tick;
     this.hp=this.maxHp=rules.health;this.armor=this.maxArmor=rules.armor;
     for(const w of this.inventory){
@@ -93,10 +96,10 @@ export class ArenaPlayer{
     this.lastInput=this.arena.tick;this.receiving=true;return true;
   }
   select(slot){
-    const {tick,hz}=this.arena;
+    const {tick}=this.arena;
     if(slot===this.slot||tick<this.switchAt||this.mobility.climbing)return;
     this.slot=slot;this.reload=0;this.ads=0;this.clearKick();
-    this.switchAt=tick+Math.ceil(.23*hz);
+    this.switchAt=tick+this.switchTicks;
     // A fresh magazine or a fast switch must not shorten the previous
     // weapon's mandatory cycling interval.
     this.nextFire=Math.max(this.nextFire,this.switchAt);
@@ -163,7 +166,7 @@ export class ArenaPlayer{
     this.crouch=damp(this.crouch,low?1:0,17,dt);
     this.sprinting=wantsRun&&!low&&!this.reload&&!input.fire;
     this.sprint=damp(this.sprint,this.sprinting?1:0,11,dt);
-    const speed=(low?2.72:this.sprinting?7.9:this.ads>.4?2.93:4.94)*this.gun.move;
+    const speed=(this.arena.observer?.speed(this)??1)*(low?2.72:this.sprinting?7.9:this.ads>.4?2.93:4.94)*this.gun.move;
     if(this.slide>0){
       const drag=Math.exp(-1.48*dt);v.x*=drag;v.z*=drag;
     }else{

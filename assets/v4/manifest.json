@@ -1,0 +1,1631 @@
+{
+  "profile": "Faultline.Male.04",
+  "sources": {
+    "M01": {
+      "bytes": 28787916,
+      "sha256": "bb8556fb6db0a97cda5b5b3b1e48d28539a51f05b1b177af43552762fdfdd8fa"
+    },
+    "OP01": {
+      "bytes": 28450384,
+      "sha256": "df090ae523790111534e351b5203812ba3d011635e0606ebb7f11a4d9bc772ac"
+    },
+    "OP05": {
+      "bytes": 27021188,
+      "sha256": "33fc5bfe29ff86b9671b8662efa1843bd157855e11b91d4a2452d6edd0edb5d3"
+    }
+  },
+  "tiers": {
+    "far": {
+      "bytes": 6554836,
+      "gzipBytes": 4898845,
+      "base64Bytes": 6531796,
+      "sha256": "24e77f9a4985870cf39df38f7c21ac08ebab7a8970029c4bdef96ad2da67d7d2",
+      "outfits": {
+        "M01": {
+          "triangles": 17779,
+          "vertices": 10017,
+          "bodyTriangles": 17407,
+          "parts": {
+            "Jacket": {
+              "triangles": 410,
+              "vertices": 231,
+              "interiorPass": 5648,
+              "qemCost": 0.004971866030246019
+            },
+            "Yoke": {
+              "triangles": 3282,
+              "vertices": 1643,
+              "interiorPass": 14,
+              "qemCost": 0.005019733216613531
+            },
+            "Balaclava": {
+              "triangles": 520,
+              "vertices": 264,
+              "interiorPass": 3330,
+              "qemCost": 0.005010706372559071
+            },
+            "ChestRig": {
+              "triangles": 1520,
+              "vertices": 858,
+              "interiorPass": 12058,
+              "qemCost": 0.008156881667673588
+            },
+            "Pack": {
+              "triangles": 372,
+              "vertices": 211,
+              "interiorPass": 2862,
+              "qemCost": 0.0067899515852332115
+            },
+            "Straps": {
+              "triangles": 534,
+              "vertices": 327,
+              "interiorPass": 3814,
+              "qemCost": 0.011886444874107838
+            },
+            "Helmet": {
+              "triangles": 1060,
+              "vertices": 624,
+              "interiorPass": 7366,
+              "qemCost": 0.0046766079030931
+            },
+            "Goggles": {
+              "triangles": 200,
+              "vertices": 110,
+              "interiorPass": 875,
+              "qemCost": 0.004181616939604282
+            },
+            "GogglesLens": {
+              "triangles": 123,
+              "vertices": 80,
+              "interiorPass": 0,
+              "qemCost": 0.0009718817309476435
+            },
+            "Comms": {
+              "triangles": 342,
+              "vertices": 210,
+              "interiorPass": 1630,
+              "qemCost": 0.0070307450369000435
+            },
+            "Belt": {
+              "triangles": 336,
+              "vertices": 210,
+              "interiorPass": 682,
+              "qemCost": 0.00542570510879159
+            },
+            "Trousers": {
+              "triangles": 2490,
+              "vertices": 1267,
+              "interiorPass": 5032,
+              "qemCost": 0.006265327800065279
+            },
+            "Pockets": {
+              "triangles": 992,
+              "vertices": 532,
+              "interiorPass": 16342,
+              "qemCost": 0.008152092806994915
+            },
+            "Kneepads": {
+              "triangles": 906,
+              "vertices": 473,
+              "interiorPass": 14532,
+              "qemCost": 0.00518287718296051
+            },
+            "Boots": {
+              "triangles": 2174,
+              "vertices": 1444,
+              "interiorPass": 24108,
+              "qemCost": 0.0101639274507761
+            },
+            "Sleeves": {
+              "triangles": 960,
+              "vertices": 583,
+              "interiorPass": 2292,
+              "qemCost": 0.004861185327172279
+            },
+            "Gloves": {
+              "triangles": 1186,
+              "vertices": 689,
+              "interiorPass": 12156,
+              "qemCost": 0.005049321334809065
+            },
+            "Carbine": {
+              "triangles": 166,
+              "vertices": 127,
+              "interiorPass": 0,
+              "qemCost": 0.02241223119199276
+            },
+            "CarbineLens": {
+              "triangles": 12,
+              "vertices": 8,
+              "interiorPass": 0,
+              "qemCost": 0.005387217737734318
+            },
+            "GrenadeProp": {
+              "triangles": 194,
+              "vertices": 126,
+              "interiorPass": 1360,
+              "qemCost": 0.006977245677262545
+            }
+          }
+        },
+        "OP01": {
+          "triangles": 17911,
+          "vertices": 10167,
+          "bodyTriangles": 17539,
+          "parts": {
+            "Jacket": {
+              "triangles": 410,
+              "vertices": 231,
+              "interiorPass": 5648,
+              "qemCost": 0.004971866030246019
+            },
+            "Yoke": {
+              "triangles": 3282,
+              "vertices": 1643,
+              "interiorPass": 14,
+              "qemCost": 0.005019733216613531
+            },
+            "Balaclava": {
+              "triangles": 520,
+              "vertices": 264,
+              "interiorPass": 3330,
+              "qemCost": 0.005010706372559071
+            },
+            "ChestRig": {
+              "triangles": 1542,
+              "vertices": 873,
+              "interiorPass": 12446,
+              "qemCost": 0.007694035768508911
+            },
+            "Straps": {
+              "triangles": 534,
+              "vertices": 327,
+              "interiorPass": 3814,
+              "qemCost": 0.011886444874107838
+            },
+            "Helmet": {
+              "triangles": 1060,
+              "vertices": 624,
+              "interiorPass": 7366,
+              "qemCost": 0.0046766079030931
+            },
+            "Goggles": {
+              "triangles": 200,
+              "vertices": 110,
+              "interiorPass": 875,
+              "qemCost": 0.004181616939604282
+            },
+            "GogglesLens": {
+              "triangles": 123,
+              "vertices": 80,
+              "interiorPass": 0,
+              "qemCost": 0.0009718817309476435
+            },
+            "Comms": {
+              "triangles": 342,
+              "vertices": 210,
+              "interiorPass": 1630,
+              "qemCost": 0.0070307450369000435
+            },
+            "Belt": {
+              "triangles": 488,
+              "vertices": 297,
+              "interiorPass": 1694,
+              "qemCost": 0.006289426703006029
+            },
+            "Trousers": {
+              "triangles": 2490,
+              "vertices": 1267,
+              "interiorPass": 5032,
+              "qemCost": 0.006265327800065279
+            },
+            "Pockets": {
+              "triangles": 620,
+              "vertices": 334,
+              "interiorPass": 9426,
+              "qemCost": 0.00798652321100235
+            },
+            "Kneepads": {
+              "triangles": 906,
+              "vertices": 473,
+              "interiorPass": 14532,
+              "qemCost": 0.00518287718296051
+            },
+            "Boots": {
+              "triangles": 2174,
+              "vertices": 1444,
+              "interiorPass": 24108,
+              "qemCost": 0.0101639274507761
+            },
+            "Sleeves": {
+              "triangles": 944,
+              "vertices": 601,
+              "interiorPass": 2018,
+              "qemCost": 0.004560799337923527
+            },
+            "Gloves": {
+              "triangles": 1186,
+              "vertices": 689,
+              "interiorPass": 12156,
+              "qemCost": 0.005049321334809065
+            },
+            "VisorUnit": {
+              "triangles": 212,
+              "vertices": 130,
+              "interiorPass": 2054,
+              "qemCost": 0.004921705927699804
+            },
+            "VisorUnitLens": {
+              "triangles": 14,
+              "vertices": 11,
+              "interiorPass": 0,
+              "qemCost": 0.005609974730759859
+            },
+            "Respirator": {
+              "triangles": 144,
+              "vertices": 76,
+              "interiorPass": 640,
+              "qemCost": 0.004340717568993568
+            },
+            "Pack": {
+              "triangles": 132,
+              "vertices": 88,
+              "interiorPass": 824,
+              "qemCost": 0.011949571780860424
+            },
+            "Radio": {
+              "triangles": 60,
+              "vertices": 36,
+              "interiorPass": 974,
+              "qemCost": 0.005625667050480843
+            },
+            "LegBands": {
+              "triangles": 30,
+              "vertices": 19,
+              "interiorPass": 0,
+              "qemCost": 0.03398653864860535
+            },
+            "Holster": {
+              "triangles": 126,
+              "vertices": 79,
+              "interiorPass": 564,
+              "qemCost": 0.0063928281888365746
+            },
+            "Carbine": {
+              "triangles": 166,
+              "vertices": 127,
+              "interiorPass": 0,
+              "qemCost": 0.02241223119199276
+            },
+            "CarbineLens": {
+              "triangles": 12,
+              "vertices": 8,
+              "interiorPass": 0,
+              "qemCost": 0.005387217737734318
+            },
+            "GrenadeProp": {
+              "triangles": 194,
+              "vertices": 126,
+              "interiorPass": 1360,
+              "qemCost": 0.006977245677262545
+            }
+          }
+        },
+        "OP05": {
+          "triangles": 16666,
+          "vertices": 9465,
+          "bodyTriangles": 16294,
+          "parts": {
+            "Jacket": {
+              "triangles": 410,
+              "vertices": 231,
+              "interiorPass": 5648,
+              "qemCost": 0.004971866030246019
+            },
+            "Yoke": {
+              "triangles": 3282,
+              "vertices": 1643,
+              "interiorPass": 14,
+              "qemCost": 0.005019733216613531
+            },
+            "Balaclava": {
+              "triangles": 520,
+              "vertices": 264,
+              "interiorPass": 3330,
+              "qemCost": 0.005010706372559071
+            },
+            "ChestRig": {
+              "triangles": 908,
+              "vertices": 504,
+              "interiorPass": 7450,
+              "qemCost": 0.010700306855142117
+            },
+            "Straps": {
+              "triangles": 534,
+              "vertices": 327,
+              "interiorPass": 3814,
+              "qemCost": 0.011886444874107838
+            },
+            "Helmet": {
+              "triangles": 1150,
+              "vertices": 675,
+              "interiorPass": 10726,
+              "qemCost": 0.005048519466072321
+            },
+            "Comms": {
+              "triangles": 342,
+              "vertices": 210,
+              "interiorPass": 1630,
+              "qemCost": 0.0070307450369000435
+            },
+            "Belt": {
+              "triangles": 526,
+              "vertices": 317,
+              "interiorPass": 1880,
+              "qemCost": 0.006779367104172707
+            },
+            "Trousers": {
+              "triangles": 2490,
+              "vertices": 1267,
+              "interiorPass": 5032,
+              "qemCost": 0.006265327800065279
+            },
+            "Kneepads": {
+              "triangles": 906,
+              "vertices": 473,
+              "interiorPass": 14532,
+              "qemCost": 0.00518287718296051
+            },
+            "Boots": {
+              "triangles": 2174,
+              "vertices": 1444,
+              "interiorPass": 24108,
+              "qemCost": 0.0101639274507761
+            },
+            "Sleeves": {
+              "triangles": 894,
+              "vertices": 554,
+              "interiorPass": 1906,
+              "qemCost": 0.004623754415661097
+            },
+            "Gloves": {
+              "triangles": 1186,
+              "vertices": 689,
+              "interiorPass": 12156,
+              "qemCost": 0.005049321334809065
+            },
+            "Respirator": {
+              "triangles": 448,
+              "vertices": 261,
+              "interiorPass": 2204,
+              "qemCost": 0.007544182240962982
+            },
+            "Case": {
+              "triangles": 158,
+              "vertices": 106,
+              "interiorPass": 1028,
+              "qemCost": 0.020475123077630997
+            },
+            "ArmorArms": {
+              "triangles": 142,
+              "vertices": 95,
+              "interiorPass": 32,
+              "qemCost": 0.018250590190291405
+            },
+            "LegBands": {
+              "triangles": 62,
+              "vertices": 39,
+              "interiorPass": 20,
+              "qemCost": 0.037197280675172806
+            },
+            "ThighArmor": {
+              "triangles": 84,
+              "vertices": 54,
+              "interiorPass": 34,
+              "qemCost": 0.016289202496409416
+            },
+            "ShinArmor": {
+              "triangles": 78,
+              "vertices": 51,
+              "interiorPass": 46,
+              "qemCost": 0.016439784318208694
+            },
+            "Carbine": {
+              "triangles": 166,
+              "vertices": 127,
+              "interiorPass": 0,
+              "qemCost": 0.02241223119199276
+            },
+            "CarbineLens": {
+              "triangles": 12,
+              "vertices": 8,
+              "interiorPass": 0,
+              "qemCost": 0.005387217737734318
+            },
+            "GrenadeProp": {
+              "triangles": 194,
+              "vertices": 126,
+              "interiorPass": 1360,
+              "qemCost": 0.006977245677262545
+            }
+          }
+        }
+      }
+    },
+    "near": {
+      "bytes": 18992252,
+      "gzipBytes": 10528891,
+      "base64Bytes": 14038524,
+      "sha256": "15cb8b69e1f44af72bbee8d969ad15b4704b7e5df580eff5b0c66f752d29ca0f",
+      "outfits": {
+        "M01": {
+          "triangles": 266469,
+          "vertices": 146297,
+          "bodyTriangles": 264455,
+          "parts": {
+            "Jacket": {
+              "triangles": 3134,
+              "vertices": 1685,
+              "interiorPass": 4484,
+              "qemCost": 0.0021770005114376545
+            },
+            "Yoke": {
+              "triangles": 37996,
+              "vertices": 19000,
+              "interiorPass": 6,
+              "qemCost": 0.0011449980083853006
+            },
+            "Balaclava": {
+              "triangles": 4482,
+              "vertices": 2397,
+              "interiorPass": 3004,
+              "qemCost": 0.00145557033829391
+            },
+            "ChestRig": {
+              "triangles": 16114,
+              "vertices": 11092,
+              "interiorPass": 8474,
+              "qemCost": 0.0025667978916317225
+            },
+            "Pack": {
+              "triangles": 2980,
+              "vertices": 1904,
+              "interiorPass": 2074,
+              "qemCost": 0.0030435901135206223
+            },
+            "Straps": {
+              "triangles": 4526,
+              "vertices": 2371,
+              "interiorPass": 2062,
+              "qemCost": 0.005225489381700754
+            },
+            "Helmet": {
+              "triangles": 10032,
+              "vertices": 5194,
+              "interiorPass": 5876,
+              "qemCost": 0.0012059713480994105
+            },
+            "Goggles": {
+              "triangles": 1300,
+              "vertices": 669,
+              "interiorPass": 601,
+              "qemCost": 0.0006675800541415811
+            },
+            "GogglesLens": {
+              "triangles": 744,
+              "vertices": 405,
+              "interiorPass": 0,
+              "qemCost": 0.0003663015377242118
+            },
+            "Comms": {
+              "triangles": 4014,
+              "vertices": 2105,
+              "interiorPass": 1272,
+              "qemCost": 0.0012417547404766083
+            },
+            "Belt": {
+              "triangles": 2356,
+              "vertices": 1202,
+              "interiorPass": 274,
+              "qemCost": 0.0039016802329570055
+            },
+            "Trousers": {
+              "triangles": 28972,
+              "vertices": 14526,
+              "interiorPass": 3054,
+              "qemCost": 0.0017962707206606865
+            },
+            "Pockets": {
+              "triangles": 14972,
+              "vertices": 9347,
+              "interiorPass": 13932,
+              "qemCost": 0.0018150064861401916
+            },
+            "Kneepads": {
+              "triangles": 13456,
+              "vertices": 7600,
+              "interiorPass": 22000,
+              "qemCost": 0.001177166705019772
+            },
+            "Boots": {
+              "triangles": 71671,
+              "vertices": 38840,
+              "interiorPass": 23205,
+              "qemCost": 0.001870464300736785
+            },
+            "Sleeves": {
+              "triangles": 15418,
+              "vertices": 9197,
+              "interiorPass": 1682,
+              "qemCost": 0.001970893470570445
+            },
+            "Gloves": {
+              "triangles": 32288,
+              "vertices": 17495,
+              "interiorPass": 14028,
+              "qemCost": 0.0007726892363280058
+            },
+            "Carbine": {
+              "triangles": 736,
+              "vertices": 575,
+              "interiorPass": 0,
+              "qemCost": 0.03319261223077774
+            },
+            "CarbineLens": {
+              "triangles": 20,
+              "vertices": 12,
+              "interiorPass": 0,
+              "qemCost": 0.008466614410281181
+            },
+            "GrenadeProp": {
+              "triangles": 1258,
+              "vertices": 681,
+              "interiorPass": 1080,
+              "qemCost": 0.003211037954315543
+            }
+          }
+        },
+        "OP01": {
+          "triangles": 263316,
+          "vertices": 143513,
+          "bodyTriangles": 261302,
+          "parts": {
+            "Jacket": {
+              "triangles": 3134,
+              "vertices": 1685,
+              "interiorPass": 4484,
+              "qemCost": 0.0021770005114376545
+            },
+            "Yoke": {
+              "triangles": 37996,
+              "vertices": 19000,
+              "interiorPass": 6,
+              "qemCost": 0.0011449980083853006
+            },
+            "Balaclava": {
+              "triangles": 4482,
+              "vertices": 2397,
+              "interiorPass": 3004,
+              "qemCost": 0.00145557033829391
+            },
+            "ChestRig": {
+              "triangles": 16316,
+              "vertices": 11200,
+              "interiorPass": 8524,
+              "qemCost": 0.0024772880133241415
+            },
+            "Straps": {
+              "triangles": 4526,
+              "vertices": 2371,
+              "interiorPass": 2062,
+              "qemCost": 0.005225489381700754
+            },
+            "Helmet": {
+              "triangles": 10032,
+              "vertices": 5194,
+              "interiorPass": 5876,
+              "qemCost": 0.0012059713480994105
+            },
+            "Goggles": {
+              "triangles": 1300,
+              "vertices": 669,
+              "interiorPass": 601,
+              "qemCost": 0.0006675800541415811
+            },
+            "GogglesLens": {
+              "triangles": 744,
+              "vertices": 405,
+              "interiorPass": 0,
+              "qemCost": 0.0003663015377242118
+            },
+            "Comms": {
+              "triangles": 4014,
+              "vertices": 2105,
+              "interiorPass": 1272,
+              "qemCost": 0.0012417547404766083
+            },
+            "Belt": {
+              "triangles": 3284,
+              "vertices": 1684,
+              "interiorPass": 736,
+              "qemCost": 0.0036538320127874613
+            },
+            "Trousers": {
+              "triangles": 28972,
+              "vertices": 14526,
+              "interiorPass": 3054,
+              "qemCost": 0.0017962707206606865
+            },
+            "Pockets": {
+              "triangles": 9576,
+              "vertices": 5999,
+              "interiorPass": 8150,
+              "qemCost": 0.0017748720711097121
+            },
+            "Kneepads": {
+              "triangles": 13456,
+              "vertices": 7600,
+              "interiorPass": 22000,
+              "qemCost": 0.001177166705019772
+            },
+            "Boots": {
+              "triangles": 71671,
+              "vertices": 38840,
+              "interiorPass": 23205,
+              "qemCost": 0.001870464300736785
+            },
+            "Sleeves": {
+              "triangles": 14188,
+              "vertices": 8198,
+              "interiorPass": 1518,
+              "qemCost": 0.0020079303067177534
+            },
+            "Gloves": {
+              "triangles": 32288,
+              "vertices": 17495,
+              "interiorPass": 14028,
+              "qemCost": 0.0007726892363280058
+            },
+            "VisorUnit": {
+              "triangles": 1422,
+              "vertices": 791,
+              "interiorPass": 1792,
+              "qemCost": 0.0016783110331743956
+            },
+            "VisorUnitLens": {
+              "triangles": 118,
+              "vertices": 63,
+              "interiorPass": 0,
+              "qemCost": 0.0022228483576327562
+            },
+            "Respirator": {
+              "triangles": 1293,
+              "vertices": 720,
+              "interiorPass": 470,
+              "qemCost": 0.0013079320779070258
+            },
+            "Pack": {
+              "triangles": 862,
+              "vertices": 449,
+              "interiorPass": 536,
+              "qemCost": 0.006129005923867226
+            },
+            "Radio": {
+              "triangles": 338,
+              "vertices": 189,
+              "interiorPass": 834,
+              "qemCost": 0.004860226530581713
+            },
+            "LegBands": {
+              "triangles": 260,
+              "vertices": 134,
+              "interiorPass": 0,
+              "qemCost": 0.008106648921966553
+            },
+            "Holster": {
+              "triangles": 1030,
+              "vertices": 531,
+              "interiorPass": 428,
+              "qemCost": 0.001910784631036222
+            },
+            "Carbine": {
+              "triangles": 736,
+              "vertices": 575,
+              "interiorPass": 0,
+              "qemCost": 0.03319261223077774
+            },
+            "CarbineLens": {
+              "triangles": 20,
+              "vertices": 12,
+              "interiorPass": 0,
+              "qemCost": 0.008466614410281181
+            },
+            "GrenadeProp": {
+              "triangles": 1258,
+              "vertices": 681,
+              "interiorPass": 1080,
+              "qemCost": 0.003211037954315543
+            }
+          }
+        },
+        "OP05": {
+          "triangles": 248279,
+          "vertices": 133381,
+          "bodyTriangles": 246265,
+          "parts": {
+            "Jacket": {
+              "triangles": 3134,
+              "vertices": 1685,
+              "interiorPass": 4484,
+              "qemCost": 0.0021770005114376545
+            },
+            "Yoke": {
+              "triangles": 37996,
+              "vertices": 19000,
+              "interiorPass": 6,
+              "qemCost": 0.0011449980083853006
+            },
+            "Balaclava": {
+              "triangles": 4482,
+              "vertices": 2397,
+              "interiorPass": 3004,
+              "qemCost": 0.00145557033829391
+            },
+            "ChestRig": {
+              "triangles": 9510,
+              "vertices": 6361,
+              "interiorPass": 4624,
+              "qemCost": 0.0032489884179085493
+            },
+            "Straps": {
+              "triangles": 4526,
+              "vertices": 2371,
+              "interiorPass": 2062,
+              "qemCost": 0.005225489381700754
+            },
+            "Helmet": {
+              "triangles": 10090,
+              "vertices": 5239,
+              "interiorPass": 8288,
+              "qemCost": 0.0013521938817575574
+            },
+            "Comms": {
+              "triangles": 4014,
+              "vertices": 2105,
+              "interiorPass": 1272,
+              "qemCost": 0.0012417547404766083
+            },
+            "Belt": {
+              "triangles": 3618,
+              "vertices": 1853,
+              "interiorPass": 804,
+              "qemCost": 0.0037611587904393673
+            },
+            "Trousers": {
+              "triangles": 28972,
+              "vertices": 14526,
+              "interiorPass": 3054,
+              "qemCost": 0.0017962707206606865
+            },
+            "Kneepads": {
+              "triangles": 13456,
+              "vertices": 7600,
+              "interiorPass": 22000,
+              "qemCost": 0.001177166705019772
+            },
+            "Boots": {
+              "triangles": 71671,
+              "vertices": 38840,
+              "interiorPass": 23205,
+              "qemCost": 0.001870464300736785
+            },
+            "Sleeves": {
+              "triangles": 13972,
+              "vertices": 8082,
+              "interiorPass": 1414,
+              "qemCost": 0.002008196199312806
+            },
+            "Gloves": {
+              "triangles": 32288,
+              "vertices": 17495,
+              "interiorPass": 14028,
+              "qemCost": 0.0007726892363280058
+            },
+            "Respirator": {
+              "triangles": 4108,
+              "vertices": 2218,
+              "interiorPass": 1374,
+              "qemCost": 0.00173853593878448
+            },
+            "Case": {
+              "triangles": 1365,
+              "vertices": 749,
+              "interiorPass": 336,
+              "qemCost": 0.006095110904425383
+            },
+            "ArmorArms": {
+              "triangles": 1183,
+              "vertices": 616,
+              "interiorPass": 0,
+              "qemCost": 0.00869485829025507
+            },
+            "LegBands": {
+              "triangles": 520,
+              "vertices": 268,
+              "interiorPass": 0,
+              "qemCost": 0.010291951708495617
+            },
+            "ThighArmor": {
+              "triangles": 708,
+              "vertices": 370,
+              "interiorPass": 2,
+              "qemCost": 0.008128737099468708
+            },
+            "ShinArmor": {
+              "triangles": 652,
+              "vertices": 338,
+              "interiorPass": 4,
+              "qemCost": 0.007376135792583227
+            },
+            "Carbine": {
+              "triangles": 736,
+              "vertices": 575,
+              "interiorPass": 0,
+              "qemCost": 0.03319261223077774
+            },
+            "CarbineLens": {
+              "triangles": 20,
+              "vertices": 12,
+              "interiorPass": 0,
+              "qemCost": 0.008466614410281181
+            },
+            "GrenadeProp": {
+              "triangles": 1258,
+              "vertices": 681,
+              "interiorPass": 1080,
+              "qemCost": 0.003211037954315543
+            }
+          }
+        }
+      }
+    },
+    "mid": {
+      "bytes": 4499324,
+      "gzipBytes": 2528822,
+      "base64Bytes": 3371764,
+      "sha256": "2c2cf5eb734b6623b7cd1d3d1335cf6845c28deead153b73d9e11af1fe0d3958",
+      "outfits": {
+        "M01": {
+          "triangles": 61933,
+          "vertices": 33714,
+          "bodyTriangles": 61065,
+          "parts": {
+            "Jacket": {
+              "triangles": 1176,
+              "vertices": 625,
+              "interiorPass": 5636,
+              "qemCost": 0.0024965221527963877
+            },
+            "Yoke": {
+              "triangles": 11064,
+              "vertices": 5534,
+              "interiorPass": 14,
+              "qemCost": 0.0023514300119131804
+            },
+            "Balaclava": {
+              "triangles": 1644,
+              "vertices": 841,
+              "interiorPass": 3334,
+              "qemCost": 0.0021422384306788445
+            },
+            "ChestRig": {
+              "triangles": 3562,
+              "vertices": 1898,
+              "interiorPass": 12000,
+              "qemCost": 0.004142931662499905
+            },
+            "Pack": {
+              "triangles": 936,
+              "vertices": 499,
+              "interiorPass": 2834,
+              "qemCost": 0.003692032303661108
+            },
+            "Straps": {
+              "triangles": 1670,
+              "vertices": 945,
+              "interiorPass": 3796,
+              "qemCost": 0.005915812682360411
+            },
+            "Helmet": {
+              "triangles": 2948,
+              "vertices": 1641,
+              "interiorPass": 7366,
+              "qemCost": 0.002612718380987644
+            },
+            "Goggles": {
+              "triangles": 552,
+              "vertices": 294,
+              "interiorPass": 875,
+              "qemCost": 0.002019360428676009
+            },
+            "GogglesLens": {
+              "triangles": 272,
+              "vertices": 159,
+              "interiorPass": 0,
+              "qemCost": 0.0006552159902639687
+            },
+            "Comms": {
+              "triangles": 1120,
+              "vertices": 644,
+              "interiorPass": 1632,
+              "qemCost": 0.0033703285735100508
+            },
+            "Belt": {
+              "triangles": 830,
+              "vertices": 472,
+              "interiorPass": 678,
+              "qemCost": 0.004443822428584099
+            },
+            "Trousers": {
+              "triangles": 7754,
+              "vertices": 4003,
+              "interiorPass": 5032,
+              "qemCost": 0.003590870648622513
+            },
+            "Pockets": {
+              "triangles": 2928,
+              "vertices": 1522,
+              "interiorPass": 17154,
+              "qemCost": 0.0036462966818362474
+            },
+            "Kneepads": {
+              "triangles": 3344,
+              "vertices": 1758,
+              "interiorPass": 25544,
+              "qemCost": 0.002674763323739171
+            },
+            "Boots": {
+              "triangles": 11665,
+              "vertices": 6777,
+              "interiorPass": 35709,
+              "qemCost": 0.003306420287117362
+            },
+            "Sleeves": {
+              "triangles": 2744,
+              "vertices": 1528,
+              "interiorPass": 2284,
+              "qemCost": 0.004507652949541807
+            },
+            "Gloves": {
+              "triangles": 6856,
+              "vertices": 3971,
+              "interiorPass": 15656,
+              "qemCost": 0.0020978294778615236
+            },
+            "Carbine": {
+              "triangles": 316,
+              "vertices": 293,
+              "interiorPass": 0,
+              "qemCost": 0.02897990122437477
+            },
+            "CarbineLens": {
+              "triangles": 14,
+              "vertices": 9,
+              "interiorPass": 0,
+              "qemCost": 0.007104173302650452
+            },
+            "GrenadeProp": {
+              "triangles": 538,
+              "vertices": 301,
+              "interiorPass": 1352,
+              "qemCost": 0.003331104526296258
+            }
+          }
+        },
+        "OP01": {
+          "triangles": 62309,
+          "vertices": 34078,
+          "bodyTriangles": 61441,
+          "parts": {
+            "Jacket": {
+              "triangles": 1176,
+              "vertices": 625,
+              "interiorPass": 5636,
+              "qemCost": 0.0024965221527963877
+            },
+            "Yoke": {
+              "triangles": 11064,
+              "vertices": 5534,
+              "interiorPass": 14,
+              "qemCost": 0.0023514300119131804
+            },
+            "Balaclava": {
+              "triangles": 1644,
+              "vertices": 841,
+              "interiorPass": 3334,
+              "qemCost": 0.0021422384306788445
+            },
+            "ChestRig": {
+              "triangles": 3622,
+              "vertices": 1939,
+              "interiorPass": 12414,
+              "qemCost": 0.004202392417937517
+            },
+            "Straps": {
+              "triangles": 1670,
+              "vertices": 945,
+              "interiorPass": 3796,
+              "qemCost": 0.005915812682360411
+            },
+            "Helmet": {
+              "triangles": 2948,
+              "vertices": 1641,
+              "interiorPass": 7366,
+              "qemCost": 0.002612718380987644
+            },
+            "Goggles": {
+              "triangles": 552,
+              "vertices": 294,
+              "interiorPass": 875,
+              "qemCost": 0.002019360428676009
+            },
+            "GogglesLens": {
+              "triangles": 272,
+              "vertices": 159,
+              "interiorPass": 0,
+              "qemCost": 0.0006552159902639687
+            },
+            "Comms": {
+              "triangles": 1120,
+              "vertices": 644,
+              "interiorPass": 1632,
+              "qemCost": 0.0033703285735100508
+            },
+            "Belt": {
+              "triangles": 1228,
+              "vertices": 690,
+              "interiorPass": 1682,
+              "qemCost": 0.004136174917221069
+            },
+            "Trousers": {
+              "triangles": 7754,
+              "vertices": 4003,
+              "interiorPass": 5032,
+              "qemCost": 0.003590870648622513
+            },
+            "Pockets": {
+              "triangles": 1826,
+              "vertices": 955,
+              "interiorPass": 10030,
+              "qemCost": 0.0037123840302228928
+            },
+            "Kneepads": {
+              "triangles": 3344,
+              "vertices": 1758,
+              "interiorPass": 25544,
+              "qemCost": 0.002674763323739171
+            },
+            "Boots": {
+              "triangles": 11665,
+              "vertices": 6777,
+              "interiorPass": 35709,
+              "qemCost": 0.003306420287117362
+            },
+            "Sleeves": {
+              "triangles": 2672,
+              "vertices": 1489,
+              "interiorPass": 2014,
+              "qemCost": 0.0044791726395487785
+            },
+            "Gloves": {
+              "triangles": 6856,
+              "vertices": 3971,
+              "interiorPass": 15656,
+              "qemCost": 0.0020978294778615236
+            },
+            "VisorUnit": {
+              "triangles": 592,
+              "vertices": 376,
+              "interiorPass": 2050,
+              "qemCost": 0.002306888345628977
+            },
+            "VisorUnitLens": {
+              "triangles": 38,
+              "vertices": 23,
+              "interiorPass": 0,
+              "qemCost": 0.0037239661905914545
+            },
+            "Respirator": {
+              "triangles": 440,
+              "vertices": 278,
+              "interiorPass": 640,
+              "qemCost": 0.0030663171783089638
+            },
+            "Pack": {
+              "triangles": 334,
+              "vertices": 192,
+              "interiorPass": 818,
+              "qemCost": 0.007851547561585903
+            },
+            "Radio": {
+              "triangles": 166,
+              "vertices": 92,
+              "interiorPass": 974,
+              "qemCost": 0.002854325110092759
+            },
+            "LegBands": {
+              "triangles": 86,
+              "vertices": 47,
+              "interiorPass": 0,
+              "qemCost": 0.014111648313701153
+            },
+            "Holster": {
+              "triangles": 372,
+              "vertices": 202,
+              "interiorPass": 564,
+              "qemCost": 0.003514557844027877
+            },
+            "Carbine": {
+              "triangles": 316,
+              "vertices": 293,
+              "interiorPass": 0,
+              "qemCost": 0.02897990122437477
+            },
+            "CarbineLens": {
+              "triangles": 14,
+              "vertices": 9,
+              "interiorPass": 0,
+              "qemCost": 0.007104173302650452
+            },
+            "GrenadeProp": {
+              "triangles": 538,
+              "vertices": 301,
+              "interiorPass": 1352,
+              "qemCost": 0.003331104526296258
+            }
+          }
+        },
+        "OP05": {
+          "triangles": 59284,
+          "vertices": 32370,
+          "bodyTriangles": 58416,
+          "parts": {
+            "Jacket": {
+              "triangles": 1176,
+              "vertices": 625,
+              "interiorPass": 5636,
+              "qemCost": 0.0024965221527963877
+            },
+            "Yoke": {
+              "triangles": 11064,
+              "vertices": 5534,
+              "interiorPass": 14,
+              "qemCost": 0.0023514300119131804
+            },
+            "Balaclava": {
+              "triangles": 1644,
+              "vertices": 841,
+              "interiorPass": 3334,
+              "qemCost": 0.0021422384306788445
+            },
+            "ChestRig": {
+              "triangles": 2182,
+              "vertices": 1155,
+              "interiorPass": 7426,
+              "qemCost": 0.00659629050642252
+            },
+            "Straps": {
+              "triangles": 1670,
+              "vertices": 945,
+              "interiorPass": 3796,
+              "qemCost": 0.005915812682360411
+            },
+            "Helmet": {
+              "triangles": 3162,
+              "vertices": 1727,
+              "interiorPass": 10702,
+              "qemCost": 0.0025877412408590317
+            },
+            "Comms": {
+              "triangles": 1120,
+              "vertices": 644,
+              "interiorPass": 1632,
+              "qemCost": 0.0033703285735100508
+            },
+            "Belt": {
+              "triangles": 1352,
+              "vertices": 752,
+              "interiorPass": 1860,
+              "qemCost": 0.004372887779027224
+            },
+            "Trousers": {
+              "triangles": 7754,
+              "vertices": 4003,
+              "interiorPass": 5032,
+              "qemCost": 0.003590870648622513
+            },
+            "Kneepads": {
+              "triangles": 3344,
+              "vertices": 1758,
+              "interiorPass": 25544,
+              "qemCost": 0.002674763323739171
+            },
+            "Boots": {
+              "triangles": 11665,
+              "vertices": 6777,
+              "interiorPass": 35709,
+              "qemCost": 0.003306420287117362
+            },
+            "Sleeves": {
+              "triangles": 2608,
+              "vertices": 1451,
+              "interiorPass": 1902,
+              "qemCost": 0.004505180288106203
+            },
+            "Gloves": {
+              "triangles": 6856,
+              "vertices": 3971,
+              "interiorPass": 15656,
+              "qemCost": 0.0020978294778615236
+            },
+            "Respirator": {
+              "triangles": 1382,
+              "vertices": 759,
+              "interiorPass": 2204,
+              "qemCost": 0.0032944781705737114
+            },
+            "Case": {
+              "triangles": 469,
+              "vertices": 267,
+              "interiorPass": 1020,
+              "qemCost": 0.010101629421114922
+            },
+            "ArmorArms": {
+              "triangles": 358,
+              "vertices": 207,
+              "interiorPass": 32,
+              "qemCost": 0.012875910848379135
+            },
+            "LegBands": {
+              "triangles": 172,
+              "vertices": 94,
+              "interiorPass": 20,
+              "qemCost": 0.015166430734097958
+            },
+            "ThighArmor": {
+              "triangles": 222,
+              "vertices": 129,
+              "interiorPass": 34,
+              "qemCost": 0.011005332693457603
+            },
+            "ShinArmor": {
+              "triangles": 216,
+              "vertices": 128,
+              "interiorPass": 46,
+              "qemCost": 0.01049352902919054
+            },
+            "Carbine": {
+              "triangles": 316,
+              "vertices": 293,
+              "interiorPass": 0,
+              "qemCost": 0.02897990122437477
+            },
+            "CarbineLens": {
+              "triangles": 14,
+              "vertices": 9,
+              "interiorPass": 0,
+              "qemCost": 0.007104173302650452
+            },
+            "GrenadeProp": {
+              "triangles": 538,
+              "vertices": 301,
+              "interiorPass": 1352,
+              "qemCost": 0.003331104526296258
+            }
+          }
+        }
+      }
+    },
+    "original": {
+      "bytes": 35625388,
+      "gzipBytes": 19504262,
+      "base64Bytes": 26005684,
+      "sha256": "d3c5c1afe32b1e0831f6c027fffc13e85aff4d5e5cf08e5520d33bde92f2c3db",
+      "outfits": {
+        "M01": {
+          "triangles": 535148,
+          "vertices": 276492,
+          "bodyTriangles": 518832,
+          "parts": {
+            "Jacket": {
+              "triangles": 9416,
+              "vertices": 4824
+            },
+            "Yoke": {
+              "triangles": 60798,
+              "vertices": 30401
+            },
+            "Balaclava": {
+              "triangles": 22152,
+              "vertices": 11160
+            },
+            "ChestRig": {
+              "triangles": 34496,
+              "vertices": 18710
+            },
+            "Pack": {
+              "triangles": 7652,
+              "vertices": 4042
+            },
+            "Straps": {
+              "triangles": 9928,
+              "vertices": 5064
+            },
+            "Helmet": {
+              "triangles": 21988,
+              "vertices": 11172
+            },
+            "Goggles": {
+              "triangles": 2232,
+              "vertices": 1172
+            },
+            "GogglesLens": {
+              "triangles": 828,
+              "vertices": 470
+            },
+            "Comms": {
+              "triangles": 7010,
+              "vertices": 3603
+            },
+            "Belt": {
+              "triangles": 3960,
+              "vertices": 2004
+            },
+            "Trousers": {
+              "triangles": 49668,
+              "vertices": 24872
+            },
+            "Pockets": {
+              "triangles": 41096,
+              "vertices": 21508
+            },
+            "Kneepads": {
+              "triangles": 43584,
+              "vertices": 22284
+            },
+            "Boots": {
+              "triangles": 118244,
+              "vertices": 62048
+            },
+            "Sleeves": {
+              "triangles": 28744,
+              "vertices": 15148
+            },
+            "Gloves": {
+              "triangles": 57036,
+              "vertices": 29502
+            },
+            "Carbine": {
+              "triangles": 11080,
+              "vertices": 5836
+            },
+            "CarbineLens": {
+              "triangles": 116,
+              "vertices": 60
+            },
+            "GrenadeProp": {
+              "triangles": 5120,
+              "vertices": 2612
+            }
+          }
+        },
+        "OP01": {
+          "triangles": 528040,
+          "vertices": 272434,
+          "bodyTriangles": 511724,
+          "parts": {
+            "Jacket": {
+              "triangles": 9416,
+              "vertices": 4824
+            },
+            "Yoke": {
+              "triangles": 60798,
+              "vertices": 30401
+            },
+            "Balaclava": {
+              "triangles": 22152,
+              "vertices": 11160
+            },
+            "ChestRig": {
+              "triangles": 34904,
+              "vertices": 18920
+            },
+            "Straps": {
+              "triangles": 9928,
+              "vertices": 5064
+            },
+            "Helmet": {
+              "triangles": 21988,
+              "vertices": 11172
+            },
+            "Goggles": {
+              "triangles": 2232,
+              "vertices": 1172
+            },
+            "GogglesLens": {
+              "triangles": 828,
+              "vertices": 470
+            },
+            "Comms": {
+              "triangles": 7010,
+              "vertices": 3603
+            },
+            "Belt": {
+              "triangles": 5724,
+              "vertices": 2904
+            },
+            "Trousers": {
+              "triangles": 49668,
+              "vertices": 24872
+            },
+            "Pockets": {
+              "triangles": 25816,
+              "vertices": 13534
+            },
+            "Kneepads": {
+              "triangles": 43584,
+              "vertices": 22284
+            },
+            "Boots": {
+              "triangles": 118244,
+              "vertices": 62048
+            },
+            "Sleeves": {
+              "triangles": 26632,
+              "vertices": 13900
+            },
+            "Gloves": {
+              "triangles": 57036,
+              "vertices": 29502
+            },
+            "VisorUnit": {
+              "triangles": 5200,
+              "vertices": 2680
+            },
+            "VisorUnitLens": {
+              "triangles": 344,
+              "vertices": 176
+            },
+            "Respirator": {
+              "triangles": 2364,
+              "vertices": 1254
+            },
+            "Pack": {
+              "triangles": 2364,
+              "vertices": 1200
+            },
+            "Radio": {
+              "triangles": 1472,
+              "vertices": 756
+            },
+            "LegBands": {
+              "triangles": 760,
+              "vertices": 384
+            },
+            "Holster": {
+              "triangles": 3260,
+              "vertices": 1646
+            },
+            "Carbine": {
+              "triangles": 11080,
+              "vertices": 5836
+            },
+            "CarbineLens": {
+              "triangles": 116,
+              "vertices": 60
+            },
+            "GrenadeProp": {
+              "triangles": 5120,
+              "vertices": 2612
+            }
+          }
+        },
+        "OP05": {
+          "triangles": 491050,
+          "vertices": 252599,
+          "bodyTriangles": 474734,
+          "parts": {
+            "Jacket": {
+              "triangles": 9416,
+              "vertices": 4824
+            },
+            "Yoke": {
+              "triangles": 60798,
+              "vertices": 30401
+            },
+            "Balaclava": {
+              "triangles": 22152,
+              "vertices": 11160
+            },
+            "ChestRig": {
+              "triangles": 20300,
+              "vertices": 10940
+            },
+            "Straps": {
+              "triangles": 9928,
+              "vertices": 5064
+            },
+            "Helmet": {
+              "triangles": 23492,
+              "vertices": 11940
+            },
+            "Comms": {
+              "triangles": 7010,
+              "vertices": 3603
+            },
+            "Belt": {
+              "triangles": 6304,
+              "vertices": 3196
+            },
+            "Trousers": {
+              "triangles": 49668,
+              "vertices": 24872
+            },
+            "Kneepads": {
+              "triangles": 43584,
+              "vertices": 22284
+            },
+            "Boots": {
+              "triangles": 118244,
+              "vertices": 62048
+            },
+            "Sleeves": {
+              "triangles": 26168,
+              "vertices": 13660
+            },
+            "Gloves": {
+              "triangles": 57036,
+              "vertices": 29502
+            },
+            "Respirator": {
+              "triangles": 7430,
+              "vertices": 3877
+            },
+            "Case": {
+              "triangles": 4236,
+              "vertices": 2176
+            },
+            "ArmorArms": {
+              "triangles": 3464,
+              "vertices": 1756
+            },
+            "LegBands": {
+              "triangles": 1520,
+              "vertices": 768
+            },
+            "ThighArmor": {
+              "triangles": 2072,
+              "vertices": 1052
+            },
+            "ShinArmor": {
+              "triangles": 1912,
+              "vertices": 968
+            },
+            "Carbine": {
+              "triangles": 11080,
+              "vertices": 5836
+            },
+            "CarbineLens": {
+              "triangles": 116,
+              "vertices": 60
+            },
+            "GrenadeProp": {
+              "triangles": 5120,
+              "vertices": 2612
+            }
+          }
+        }
+      }
+    }
+  }
+}

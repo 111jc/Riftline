@@ -3,13 +3,14 @@ import * as T from 'three';
 import {actors,outfit} from './op-actors.js';
 import {createRig,plant,settleProne,tuckLegs} from './op-rig.js';
 import {Gait} from './op-gait.js';
+import {poseLayers,bendAbdomen,createLegBlend,redistributeHipPitch,bendClothJoints,supportPelvis} from './op-pose.js';
 import {operatorRig,vestModel} from './op-actor-body.js';
 import {headModel,visibleFace} from './op-actor-heads.js';
 import {createFace} from './op-actor-face.js';
 import {gearTier,linkTier} from './op-quality.js';
 import {weapons,createGun} from './op-weapons.js';
 import {dress,finish as gearMaterial} from './op-finish.js';
-import {clamp,smooth,ramp,PI} from './op-geometry.js';
+import {clamp,ramp,PI} from './op-geometry.js';
 import {toolModel} from './melee-gear.js';
 import {meleeWeapons} from './melee-data.js';
 
@@ -18,6 +19,7 @@ const sizes=[[1,1,1],[.989,.996,.995],[1.012,1.004,1.008],[.995,1.002,.995],[.99
 const sides=[-1,1],down=new T.Vector3(0,-1,0),axisX=new T.Vector3(1,0,0);
 const delta=new T.Vector3(),pole=new T.Vector3(),elbow=new T.Vector3(),wrist=new T.Vector3();
 const segment=new T.Vector3(),alongGrip=new T.Vector3();
+const supportUp=new T.Vector3(),supportSide=new T.Vector3();
 function align(node,a,b,length){
   segment.subVectors(b,a);
   const span=segment.length();
@@ -25,7 +27,7 @@ function align(node,a,b,length){
   node.quaternion.setFromUnitVectors(down,segment.multiplyScalar(1/Math.max(span,.001)));
   node.scale.y=span/length;
 }
-function reach(b,s,spec,pistol,handTarget=null,handRotation=null,canSlide=false){
+function reach(b,s,spec,pistol,handTarget=null,handRotation=null,canSlide=false,supportPole=null,support=null){
   const k=s<0?'L':'R';
   const upper=b['upper'+k],lower=b['lower'+k],palm=b['palm'+k];
   if(handTarget)wrist.copy(handTarget);
@@ -53,9 +55,31 @@ function reach(b,s,spec,pistol,handTarget=null,handRotation=null,canSlide=false)
   const u=.318,v=.282;
   const along=(u*u-v*v+d*d)/(2*d);
   const offset=Math.sqrt(Math.max(.0015,u*u-along*along));
-  pole.set(s*.42,-1,.58);
-  pole.addScaledVector(delta,-pole.dot(delta)).normalize();
-  elbow.copy(shoulder).addScaledVector(delta,along).addScaledVector(pole,offset);
+  if(supportPole)pole.copy(supportPole);else pole.set(s*.42,-1,.58);
+  pole.addScaledVector(delta,-pole.dot(delta));
+  if(pole.lengthSq()<.00001)pole.set(s,0,0).addScaledVector(delta,-s*delta.x);
+  pole.normalize();
+  elbow.copy(shoulder).addScaledVector(delta,along);
+  // Near the resting floor the elbow lies on the same two-link IK circle.
+  // Rotate its bend plane to prevent support-side clothing from entering
+  // the floor, while keeping the authored arm lengths and wrist position.
+  if(support){
+    supportUp.copy(support.up).addScaledVector(delta,-support.up.dot(delta));
+    const vertical=supportUp.length();
+    if(vertical>.0001){
+      supportUp.multiplyScalar(1/vertical);
+      const baseY=support.origin+elbow.dot(support.up),old=pole.dot(supportUp);
+      const need=Math.max(-1,Math.min(1,(support.minY-baseY)/(offset*vertical)));
+      if(need>old){
+        const y=old+(need-old)*support.weight;
+        supportSide.copy(pole).addScaledVector(supportUp,-old);
+        if(supportSide.lengthSq()<.0001)supportSide.crossVectors(delta,supportUp).multiplyScalar(s);
+        supportSide.normalize();
+        pole.copy(supportUp).multiplyScalar(y).addScaledVector(supportSide,Math.sqrt(Math.max(0,1-y*y)));
+      }
+    }
+  }
+  elbow.addScaledVector(pole,offset);
   const flat=ramp(.52,1,-b.hip.rotation.x/1.383);
   if(flat>0){
     const pitch=b.hip.rotation.x+b.body.rotation.x;
@@ -66,12 +90,16 @@ function reach(b,s,spec,pistol,handTarget=null,handRotation=null,canSlide=false)
   align(upper,shoulder,elbow,u);align(lower,elbow,wrist,v);
 }
 export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null){
-  const a=outfit(appearance),tier=gearTier();
+  // Legacy mesh tools have six body templates. Preserve the complete
+  // selection for inspectors even when no V4 assets have been registered.
+  const choice=outfit(appearance),tier=gearTier();
+  const a={...choice,actor:choice.actor%sizes.length};
   const rig=createRig(scene,operatorRig(a.actor,tier));
   const {root,mesh,bones:b,mat}=rig;
   // Collapse the CC0 cervical chain into the head attachment. Shoulders
   // follow clavicle arcs before the two-bone arm solve, so grips stay locked.
-  const bodyBind=b.body.position.clone(),headBind=b.head.position.clone(),shoulderBind=[b.upperL.position.clone(),b.upperR.position.clone()];
+  const bodyBind=b.body.position.clone(),abdomenBind=b.abdomen.position.clone(),headBind=b.head.position.clone(),shoulderBind=[b.upperL.position.clone(),b.upperR.position.clone()];
+  const legBlend=createLegBlend(b),leftLegBind=b.legL.position.clone(),rightLegBind=b.legR.position.clone();
   const jointDelta=new T.Vector3(),jointEuler=new T.Euler();
   function upperPose(breath,hit,shoot,wave){
     const rot=b.head.rotation;
@@ -97,7 +125,7 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
   mesh.scale.set(...sizes[a.actor]);
   const gait=new Gait(root,b,mesh.scale,a.actor*2.39);
   mesh.boundingSphere.radius=2.06;
-  root.name=actors[a.actor];root.userData.appearance=a;
+  root.name=actors[choice.actor];root.userData.appearance=choice;
   dress(mat,a);
   const equipment=gearMaterial();
   dress(equipment,a);
@@ -118,13 +146,14 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
   const handTarget=new T.Vector3(),handRotation=new T.Quaternion(),rotation=new T.Euler();
   const before=new T.Vector3(),after=new T.Vector3(),shift=new T.Vector3();
   const parentInverse=new T.Quaternion(),aim=new T.Quaternion();
+  const standItemPos=new T.Vector3(),standItemRotation=new T.Quaternion();
   function headCentre(out){
     return out.set(0,.127,-.018).applyQuaternion(b.head.quaternion).add(b.head.position);
   }
   // Work in the hip's frame so the leg IK and boot contacts are untouched.
   // Rotate the spine and counter-rotate the neck. Solve the residual at the
   // belt so every body size reaches the same authoritative 39 cm offset.
-  function combatPose(lean,pitch,pistol,shoot){
+  function combatPose(lean,pitch,pistol,shoot,standing=1){
     const body=b.body,head=b.head,gunBone=b.weapon;
     parentInverse.copy(b.hip.quaternion).invert();
     if(lean){
@@ -135,7 +164,8 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
       shift.set(.39*lean/mesh.scale.x,-.09*Math.abs(lean)/mesh.scale.y,0).applyQuaternion(parentInverse);
       body.position.add(shift.add(before).sub(after));
     }
-    if(melee>=0)return;
+    if(melee>=0||standing<.001)return;
+    standItemPos.copy(gunBone.position);standItemRotation.copy(gunBone.quaternion);
     parentInverse.premultiply(aim.copy(body.quaternion).invert());
     const angle=Math.atan2(Math.sin(pitch)/mesh.scale.y,Math.cos(pitch)/mesh.scale.z);
     // Keep the bore on the aim ray even while the parent torso rolls.
@@ -145,7 +175,8 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
     const distance=pistol?.382-.128*ramp(.32,1.42,pitch):.247;
     shift.set(pistol?.041:.088,pistol?-.244:-.195,-distance-(a.vest>=3?.035:0)+.027*shoot);
     shift.applyAxisAngle(axisX,pitch*.54).applyQuaternion(parentInverse);
-    gunBone.position.copy(headCentre(before)).add(shift);
+    gunBone.position.copy(headCentre(before)).add(shift).lerp(standItemPos,1-standing);
+    gunBone.quaternion.slerp(standItemRotation,1-standing);
   }
   function setWeapon(index,skinId=0,attachments=null){
     const next=weapons[index]||weapons[0];
@@ -196,41 +227,107 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
     if(tool)tool.visible=tuck<.044;
     if(second)second.visible=tuck<.044;
     for(const s of sides){
-      if(tuck>.044){
-        const bend=ramp(.125,.681,climb);
-        handTarget.set(s*.195,.515-.427*bend,-.446+.107*bend);
-        handRotation.setFromEuler(rotation.set(-.47+.35*bend,s*.09,s*.31));
-      }else if(melee<0){
-        reach(b,s,spec,spec.proto===5,null,null,Number.isFinite(state.lean)&&!prone&&!climb);continue;
-      }else if(s===1||long){
-        if(s===1)handTarget.set(.021,-.008,.077);
-        else handTarget.set(-.067,.087,.066);
-        handTarget.applyQuaternion(b.weapon.quaternion).add(b.weapon.position);
-        handRotation.copy(b.weapon.quaternion);
+      if(melee<0){
+        reach(b,s,spec,spec.proto===5,null,null,Number.isFinite(state.lean)&&!prone&&!climb);
       }else{
-        const jab=fists&&punchSide===-1?strike:0;
-        handTarget.set(-.196+.052*jab,.383+.022*strike+.422*prone,-.336-.183*jab+.312*prone);
-        handRotation.setFromEuler(rotation.set(-.225+1.27*prone,-.46,.17+.18*jab));
+        if(s===1||long){
+          if(s===1)handTarget.set(.021,-.008,.077);
+          else handTarget.set(-.067,.087,.066);
+          handTarget.applyQuaternion(b.weapon.quaternion).add(b.weapon.position);
+          handRotation.copy(b.weapon.quaternion);
+        }else{
+          const jab=fists&&punchSide===-1?strike:0;
+          handTarget.set(-.196+.052*jab,.383+.022*strike+.422*prone,-.336-.183*jab+.312*prone);
+          handRotation.setFromEuler(rotation.set(-.225+1.27*prone,-.46,.17+.18*jab));
+        }
+        reach(b,s,spec,false,handTarget,handRotation);
       }
-      reach(b,s,spec,false,handTarget,handRotation);
+      const grab=ramp(.015,.56,tuck);
+      if(grab>0){
+        const bend=ramp(.125,.681,climb),palm=b[s<0?'palmL':'palmR'];
+        handTarget.set(s*.195,.515-.427*bend,-.446+.107*bend).lerp(palm.position,1-grab);
+        handRotation.setFromEuler(rotation.set(-.47+.35*bend,s*.09,s*.31)).slerp(palm.quaternion,1-grab);
+        reach(b,s,spec,false,handTarget,handRotation);
+      }
     }
+  }
+  const relaxTarget=new T.Vector3(),relaxRotation=new T.Quaternion();
+  const shoulderAt=new T.Vector3(),groundPole=new T.Vector3(),bendPole=new T.Vector3(),restSpan=new T.Vector3();
+  const carryStart=new T.Vector3(),carryRotation=new T.Quaternion(),groundVector=new T.Vector3();
+  const bodyMatrix=new T.Matrix4(),toBody=new T.Matrix4(),groundQuat=new T.Quaternion();
+  const propBox=new T.Box3(),groundOrigin=new T.Vector3();
+  const elbowSupport={up:new T.Vector3(),origin:0,minY:.12,weight:0};
+  const collapseSide=(a.actor%2?1:-1),collapseVariation=(a.actor%3)*.054;
+  function collapsePose(amount){
+    const rest=ramp(.12,.96,amount);
+    if(!rest)return;
+
+    // Work in the model's ground frame so that a horizontally rotated torso
+    // cannot leave a forearm or an object floating above the floor.
+    b.hip.updateMatrix();b.body.updateMatrix();
+    bodyMatrix.multiplyMatrices(b.hip.matrix,b.body.matrix);
+    toBody.copy(bodyMatrix).invert();
+    groundQuat.copy(b.hip.quaternion).multiply(b.body.quaternion).invert();
+    elbowSupport.up.set(0,1,0).applyQuaternion(groundQuat);
+    elbowSupport.origin=bodyMatrix.elements[13];
+    elbowSupport.minY=a.actor===2||a.actor===5?.135:.118;
+    elbowSupport.weight=rest;
+    for(const s of sides){
+      const k=s<0?'L':'R',palm=b['palm'+k];
+      shoulderAt.copy(b['upper'+k].position).applyMatrix4(bodyMatrix);
+      relaxTarget.set(shoulderAt.x+s*(.265+collapseVariation),.072,
+        shoulderAt.z-.285+s*collapseSide*.056);
+      restSpan.copy(relaxTarget).sub(shoulderAt).clampLength(0,.54);
+      relaxTarget.copy(shoulderAt).add(restSpan).applyMatrix4(toBody);
+      handTarget.copy(palm.position).lerp(relaxTarget,rest);
+      relaxRotation.setFromEuler(rotation.set(.08,s*.93,0,'YXZ')).premultiply(groundQuat);
+      handRotation.copy(palm.quaternion).slerp(relaxRotation,rest);
+      // Change the bend plane as the hand releases, placing both forearms
+      // near the support surface rather than retaining their standing pose.
+      groundPole.set(s*.25,-1,.19).applyQuaternion(groundQuat);
+      bendPole.set(s*.42,-1,.58).lerp(groundPole,rest);
+      reach(b,s,spec,false,handTarget,handRotation,false,bendPole,elbowSupport);
+    }
+
+    // Cosmetic carried prop: determine its resting height from its rendered
+    // bounds. Preserve the original state at the beginning of the blend.
+    carryStart.copy(b.weapon.position);carryRotation.copy(b.weapon.quaternion);
+    relaxTarget.set(collapseSide*(.48+collapseVariation),.08,.15).applyMatrix4(toBody);
+    relaxRotation.setFromEuler(rotation.set(0,collapseSide*.79,collapseSide*PI*.5,'YXZ')).premultiply(groundQuat);
+    b.weapon.position.copy(relaxTarget);b.weapon.quaternion.copy(relaxRotation);
+    const object=melee<0?gun:tool;
+    if(object){
+      root.updateMatrixWorld(true);
+      propBox.setFromObject(object);
+      root.getWorldPosition(groundOrigin);
+      const lift=(groundOrigin.y+.018-propBox.min.y)/Math.max(.001,mesh.scale.y);
+      if(Number.isFinite(lift)){
+        groundVector.set(0,lift,0).applyQuaternion(groundQuat);
+        relaxTarget.add(groundVector);
+      }
+    }
+    b.weapon.position.copy(carryStart).lerp(relaxTarget,rest);
+    b.weapon.quaternion.copy(carryRotation).slerp(relaxRotation,rest);
   }
   function update(dt,state={}){
     t=state.time??(t+dt);
-    const shoot=clamp(state.shoot||0),hit=clamp(state.hit||0);
-    const fall=smooth(state.death||0),crouch=clamp(state.crouch||0),pitch=state.aimPitch||0;
-    const prone=clamp(state.prone||0)*(1-fall),climb=clamp(state.climb||0);
+    const {death,fall,crouch,prone,climb,locomotion}=poseLayers(state);
+    b.legL.position.copy(leftLegBind);b.legR.position.copy(rightLegBind);
+    const shoot=clamp(state.shoot||0)*(1-fall),hit=clamp(state.hit||0)*(1-fall),pitch=state.aimPitch||0;
     const tuck=ramp(0,.17,climb)*(1-ramp(.766,1,climb));
     const show=state.display?1:0;
     const replicated=!show&&Number.isFinite(state.lean);
-    const onFoot=replicated&&!prone&&!climb&&!fall;
-    // Remote replicas interpolate between snapshots. Drive the cycle with
-    // the rendered trajectory rather than the last packet's speed scalar.
+    const onFoot=replicated&&locomotion>.001;
+    // Keep contacts alive during the transition, then continuously fade
+    // their pose into the lower-body layer instead of resetting at the first
+    // nonzero prone/climb/fall sample. Absolute snapshots remain seekable.
     const walking=gait.sample(dt,state,!onFoot);
-    const speed=onFoot?(walking?gait.weight:0):clamp(state.speed||0);
+    const rawSpeed=clamp(state.speed||0),speed=(onFoot&&dt>0?(walking?gait.weight:0):rawSpeed)*(1-fall);
     display=dt<=0||replicated?show:display+(show-display)*(1-Math.exp(-dt*12));
     exposed?.userData.animateFace(t,display,hit);
-    if(!onFoot)phase+=dt*(5.3+6.21*speed);
+    if(walking)phase=gait.cycle;
+    else if(Number.isFinite(state.time))phase=state.time*(5.3+6.21*speed);
+    else phase+=dt*(5.3+6.21*speed);
     const breath=Math.sin(t*1.91+a.actor*.54),wave=(walking?gait.wave:Math.sin(phase))*speed;
     const scan=Math.sin(t*.68+a.actor*.41)*display;
     const pivot=Math.sin(t*.53)*display;
@@ -239,19 +336,31 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
     const stance=replicated?crouch*(1-prone)*(1-tuck)*(1-fall):0;
     const back=.169*stance;
     const bob=walking?.034*speed*gait.sway*gait.sway+.017*gait.run*speed:.017*speed*(1+Math.cos(phase*2));
-    const height=.945+.004*breath-bob-.305*crouch-.247*stance;
-    b.hip.position.set(.023*(walking?gait.sway:Math.cos(phase))*speed+.009*pivot*planted,height*(1-fall)+.22*fall,.092*fall+back);
-    b.hip.rotation.set(0,.078*wave*(walking?gait.fwd:1)-.075*display,0);
+    // A moving leg needs reserve reach for the planted sole. Set a smooth
+    // lower centre of mass before solving contacts, rather than allowing the
+    // reach clamp to alternately sink and spring the pelvis in each stride.
+    const middleStride=ramp(1.0,1.58,gait.velocity)*(1-gait.run);
+    const supportSink=walking?(.018+.047*gait.run+.04*middleStride+.014*Math.abs(gait.strafe)+.009*Math.abs(gait.turn))*speed*locomotion:0;
+    const height=.945+.004*breath-bob-.305*crouch-.247*stance-supportSink;
+    b.hip.position.set(.023*(walking?gait.sway:Math.cos(phase))*speed+.009*pivot*planted+.038*collapseSide*fall,height*(1-fall)+.232*fall,.092*fall+back);
+    b.hip.rotation.set(0,.078*wave*(walking?gait.fwd:1)-.075*display+.09*collapseSide*fall,.065*collapseSide*fall);
     b.body.position.copy(bodyBind);
-    b.body.rotation.set(-.054-.087*crouch-.283*stance-.067*speed+.009*breath+.124*hit+1.72*fall,.068*display-.061*wave+.026*pivot,-.038*wave-.078*side);
+    b.body.rotation.set(-.054-.087*crouch-.283*stance-.067*speed+.009*breath+.124*hit+1.72*fall,.068*display-.061*wave+.026*pivot,-.038*wave-.078*side+.115*collapseSide*fall);
     b.head.rotation.set(.054+.4*pitch+.042*speed-.064*display+.012*breath+.324*stance,.088*scan-.015*display+.026*wave,.021*breath-.15*hit+.069*side);
-    if(walking)gait.pose(.187+.055*crouch,.134);
-    else for(const s of sides){
+    if(walking&&locomotion>.999)gait.pose(.187+.055*crouch,.134);
+    else {
+    for(const s of sides){
       const stride=s*Math.sin(phase)*speed;
       const f=-s*.134*(1-speed)+.296*stride*(1-.68*Math.abs(side))+.81*fall+back;
       const lift=Math.max(0,s*Math.cos(phase))*speed;
       b[s<0?'shinL':'shinR'].rotation.z=0;
-      plant(b,s,b.hip.position.y,f,s*(.083+.055*crouch+.066*fall)+side*stride*.219-.009*pivot*planted,.127*lift+.015*fall,.74*fall-.17*lift);
+      plant(b,s,b.hip.position.y,f,s*(.083+.055*crouch+.066*fall)+side*stride*.219-.009*pivot*planted,.127*lift+(.02+(s*collapseSide<0?.017:0))*fall,.74*fall-.17*lift);
+    }
+    if(walking&&locomotion>.001){
+      legBlend.capture();
+      gait.pose(.187+.055*crouch,.134);
+      legBlend.apply(locomotion);
+    }
     }
     settleProne(b,prone,state.crawlCycle??phase,speed);
     tuckLegs(b,climb,state.vault||0);
@@ -275,8 +384,14 @@ export function createOperator(scene,appearance={},weaponId=0,skin=0,parts=null)
       b.weapon.rotation.z*=1-prone;
     }
     upperPose(breath,hit,shoot,wave);
-    if(replicated&&!prone&&!climb&&!fall)combatPose(Math.max(-1,Math.min(1,state.lean)),pitch,pistol,shoot);
+    const sideSupport=replicated?Math.max(-1,Math.min(1,state.lean))*locomotion:0;
+    if(replicated)combatPose(sideSupport,pitch,pistol,shoot,locomotion);
     actionPose(state,prone,climb,tuck,wave,breath);
+    collapsePose(death);
+    redistributeHipPitch(b,fall*1.06);
+    supportPelvis(b,sideSupport,stance);
+    bendAbdomen(b,bodyBind,abdomenBind);
+    bendClothJoints(b);
     mat.userData.gear.gearHit.value=hit*.51;
     equipment.userData.gear.gearHit.value=hit*.51;
   }

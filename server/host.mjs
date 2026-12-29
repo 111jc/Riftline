@@ -7,6 +7,7 @@ import {Arena} from '../src/net/arena.js';
 import {weapons} from '../src/gun-data.js';
 import {createServerField} from '../src/server-field.js';
 import {fromClient,pack,maxInputBytes} from '../src/net/protocol.js';
+import {SnapshotFlow} from './snapshot-flow.mjs';
 
 const LOCAL='127.0.0.1';
 const ttl=30*60*1000;
@@ -55,12 +56,12 @@ export async function startHost({map=4,mode=4,teamSize=4,teamGoal=40,hz=30,port=
  function send(s,type,payload){
   if(s.ended||s.ws.readyState!==WebSocket.OPEN)return;
   const final=type==='snapshot'&&!!payload.end;
-  if(!final&&s.ws.bufferedAmount>128*1024){
+  const action=s.flow.next(type==='snapshot'?payload:null,s.ws.bufferedAmount,now());
+  if(action!=='send'){
    stats.skipped++;
-   if(++s.lag>hz){stats.slow++;release(s,1008)}
+   if(action==='close'){stats.slow++;release(s,1008)}
    return;
   }
-  s.lag=0;
   if(final){
    // The match no longer ticks after the final state. Queue that single
    // snapshot behind earlier packets, with a bounded drain timeout.
@@ -100,7 +101,7 @@ export async function startHost({map=4,mode=4,teamSize=4,teamGoal=40,hz=30,port=
   }
  }
  function register(ws){
-  const s={ws,limiter:throttle(),id:null,out:0,last:-1,ended:false,timeout:null,lag:0,errors:0,seen:now()};
+  const s={ws,limiter:throttle(),id:null,out:0,last:-1,ended:false,timeout:null,flow:new SnapshotFlow(hz),errors:0,seen:now()};
   sockets.add(s);
   s.timeout=setTimeout(()=>{stats.unbound++;release(s,1008)},5000);s.timeout.unref();
   ws.on('error',err=>{

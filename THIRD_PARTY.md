@@ -1,5 +1,7 @@
 # 第三方组件及素材
 
+- 程序对抗赛将 [QuickJS 和 quickjs-emscripten](third-party/quickjs.txt) 编入隔离的比赛线程，使用 [@noble/hashes](third-party/noble-hashes.txt) 生成策略及录像的 SHA-256 摘要。上述组件均保留随附 MIT 许可。常规单机版不依赖此线程。
+
 - Three.js 和 Lucide 的原始授权文本见 third-party 文件夹，构建时也嵌入游戏页面。
 - Microsoft WebView2 的运行库与许可、通知一同放在桌面版目录内。
 - Poly Haven 环境图与材质使用 CC0，来源见 FIELD-CREDITS.md 和游戏页面末尾的署名。

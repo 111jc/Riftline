@@ -1,17 +1,17 @@
-// Run from tools/toy-local. Only the already verified 3.2.2 source ZIP is
-// accepted. All bundle changes below are held in memory, outside the game.
+// Read the current source tree. Compact assets are selected in memory.
+
 import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {resolve,join,basename,extname,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {gzipSync,deflateRawSync,inflateRawSync} from 'node:zlib';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {build,transform} from 'esbuild';
 
-const base=dirname(fileURLToPath(import.meta.url)),work=join(base,'work'),src=join(work,'source'),dir=join(work,'static');
+const base=dirname(fileURLToPath(import.meta.url)),work=join(base,'work'),src=resolve(base,'../..'),dir=join(work,'static');
 function archive(action){execFileSync('python',['-X','utf8',join(base,'archive.py'),action],{stdio:'inherit',windowsHide:true})}
-archive('inputs');
+mkdirSync(work,{recursive:true});
 const {icons}=await import(pathToFileURL(join(src,'tools/silhouettes.mjs')));
 const srcText=f=>readFileSync(join(src,f),'utf8').replaceAll('\r\n','\n');
 const local=f=>readFileSync(join(base,f),'utf8');
@@ -41,7 +41,7 @@ function client(js){
  js=replace(js,'function hostState(value){if(nativeGame)window.chrome.webview.postMessage(value)}','function hostState(){}');
  js=block(js," if(overlay==='quit'){"," if(overlay==='fault')");
  js=block(js,"  case 'updates':","  case 'saveLeave':",`  case 'credits':{
-   show('credits',UI.box('版本与署名　/　3.2.2','<pre id="toyLegal">正在读取本地许可与署名…</pre><div class="actions"><button class="primary" data-act="close">完成</button></div>','toyCredits'));
+   show('credits',UI.box('版本与署名　/　4.0.0','<pre id="toyLegal">正在读取本地许可与署名…</pre><div class="actions"><button class="primary" data-act="close">完成</button></div>','toyCredits'));
    const target=el('toyLegal');
    fetch('./credits.txt',{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.text()}).then(v=>target.textContent=v).catch(()=>target.textContent='请查看游戏包内的 credits.txt');
    break;
@@ -61,7 +61,7 @@ function client(js){
 function menu(js){
  js=replace(js,"${btn('quit',icon(Power),'sys power','','退出游戏')}",'');
  js=replace(js,"btn('quit',icon(Power)+'退出游戏','outline')+",'');
- js=replace(js,"btn('updates','V'+document.querySelector('meta[name=riftline-version]').content+'　检查更新','updateLink')","btn('credits','V3.2.2　版本与署名','updateLink')");
+ js=replace(js,"btn('updates','V'+document.querySelector('meta[name=riftline-version]').content+'　检查更新','updateLink')","btn('credits','V4.0.0　版本与署名','updateLink')");
  js=block(js,'export function quit(active,native){','export function abort()');
  js=replace(js,'模拟充值仅供本机试玩，不会产生真实交易。','行动币在本局游戏中免费领取。');
  js=replace(js,'本地演示账户，仅增加游戏内余额。无真实扣款，余额与物品均保存在当前浏览器。','请选择要领取的行动币数量，无需支付。行动币和物品仅保存在本机。');
@@ -71,6 +71,8 @@ function menu(js){
  return js;
 }
 function adapt(name,text){
+ if(name==='field-textures-hd.js')return "import t from './field-textures.js'; export default {concrete_wall_007:t.concrete_wall_008,road_damaged:t.asphalt_02,gravel_road:t.sandy_gravel_02,rusty_metal_04:t.rusty_metal_sheet,rocks_ground_05:t.sandy_gravel_02,peeling_painted_wall:t.concrete_wall_008}";
+
  if(name==='main.js')return client(text);
  if(name==='ui.js')return menu(text);
  if(name==='market.js')return replace(text,"log(p,'模拟充值 · ¥'+n,n*100)","log(p,'免费补给',n*100)");
@@ -131,6 +133,12 @@ for(const name of ['evening_road_01_puresky.hdr','kloppenheim_01_puresky.hdr']){
  hdr.set(name,storeBinary(data,name,false));
 }
 const plug={name:'local-asset-split',setup(api){
+ const models=new Map();
+ api.onLoad({filter:/\.glb$/},args=>{
+  const file=basename(args.path)==='near.glb'?'mid.glb':basename(args.path);
+  if(!models.has(file))models.set(file,storeBinary(gzipSync(readFileSync(join(src,'assets/v4',file))),file,true));
+  return {contents:'export default '+models.get(file),loader:'js'};
+ });
  api.onLoad({filter:/\.js$/},args=>{
   const contents=input.get(args.path);
   if(contents!==undefined)return {contents,loader:'js',resolveDir:dirname(args.path)};
@@ -162,12 +170,12 @@ const wrapper=local('bootstrap.js').replace('__TOY_PIECES__',JSON.stringify(piec
  .replace('__TOY_SIZE__',String(used)).replace('/* GAME_BODY */',()=>engine);
 const final=await build({...options,stdin:{contents:wrapper,resolveDir:base,sourcefile:'toy-bootstrap.js'}});
 const script=final.outputFiles[0].contents;
-assert(script.byteLength<2500000,'Unexpected inline assets');
+assert(script.byteLength<3500000,'Unexpected inline assets');
 emit('game.js',script);
-const style=await transform(['style.css','v2.css','v3.css'].map(f=>srcText('src/'+f)).join('\n')+'\n'+local('toy.css'),{loader:'css',minify:true});
+const style=await transform(['style.css','v2.css','v3.css','v4/crew.css'].map(f=>srcText('src/'+f)).join('\n')+'\n'+local('toy.css'),{loader:'css',minify:true});
 emit('screen.css',style.code);
 emit('index.html',local('index.html'));
-const notice=['断层行动　/　RIFTLINE 3.2.2','本地静态候选。图像与音频按原始字节拆分，场景和角色数据随游戏编译，无单独可用的模型库。','紧凑版本只含单机玩法。授权记录中提及的桌面及服务器运行库未随此包分发。','',
+const notice=['断层行动　/　RIFTLINE 4.0.0','本地静态候选。图像与音频按原始字节拆分，场景和角色数据随游戏编译，无单独可用的模型库。','紧凑版本只含单机玩法。授权记录中提及的桌面及服务器运行库未随此包分发。','',
  ...['LICENSE','THIRD_PARTY.md','third-party/three.txt','third-party/lucide.txt','third-party/retrofleshed.txt','FIELD-CREDITS.md','WEAPON-CREDITS.md'].map(f=>f+'\n\n'+srcText(f)+'\n'),
  'Sky: Poly Haven, Evening Road 01 (Pure Sky), Kloofendal 48d Partly Cloudy Pure Sky and Kloppenheim 01 (Pure Sky), CC0.'];
 emit('credits.txt',notice.join('\n'));

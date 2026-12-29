@@ -4,7 +4,8 @@
 // body cannot leave a second silhouette on top of already opaque smoke.
 import * as T from 'three';
 import {turbulence} from './atmosphere.js';
-export const squash=1.38;
+import {squash} from './smoke-logic.js';
+export {squash};
 export const maxClouds=4;
 export const volumeCode=`
 uniform int smokeCount;

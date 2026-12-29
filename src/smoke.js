@@ -2,9 +2,8 @@ import * as T from 'three';
 import {clamp} from './data.js';
 import {turbulence} from './atmosphere.js';
 import {BasicSmokePass,maxClouds,squash} from './smoke-volume.js';
-const vec=new T.Vector3(),diff=new T.Vector3(),sample=new T.Vector3();
-const sat=x=>clamp(x);
-const smooth=x=>x*x*(3-2*x);
+const vec=new T.Vector3(),sample=new T.Vector3();
+import {shapeCloud,smokeOpacity} from './smoke-logic.js';
 const vertex=`
 attribute vec4 puff;
 attribute vec4 state;
@@ -55,25 +54,7 @@ export class Smoke {
   this.fields.push({origin,center,age,fade:0,r:0});
   if(!age)this.g.audio.play('mist',0,p,this.g.camera.position,this.g.yaw)
  }
- opacity(a,b){
-  if(!this.fields.length)return 0;
-  diff.subVectors(b,a);const len=diff.length();if(len<.01)return 0;
-  diff.divideScalar(len);diff.y*=squash;const inv=1/diff.lengthSq();
-  let density=0;
-  for(const s of this.fields){
-   if(s.r<.005||s.fade<=0)continue;
-   vec.subVectors(s.center,a);vec.y*=squash;
-   const projection=vec.dot(diff),mid=projection*inv,rr=s.r*s.r;
-   const chord=rr-vec.lengthSq()+projection*mid;
-   if(chord<=0)continue;
-   const radius=Math.sqrt(chord*inv);
-   const run=Math.min(len,mid+radius)-Math.max(0,mid-radius);
-   if(run<=0)continue;
-   density+=run*s.fade*smooth(sat((chord/rr-.014)/.466));
-   if(density>=1)return 1;
-  }
-  return sat(density);
- }
+ opacity(a,b){return smokeOpacity(this.fields,a,b)}
  blocks(a,b){return this.opacity(a,b)>.68}
  obscures(a,e){
   if(!this.fields.length||!e?.pos)return false;
@@ -108,9 +89,7 @@ export class Smoke {
   for(let j=this.fields.length-1;j>=0;j--){
    const s=this.fields[j];s.age+=dt;
    if(s.age>13){this.fields.splice(j,1);continue}
-   const t=s.age,spread=1-Math.exp(-2.04*t);
-   s.fade=Math.min(1,t*3,(13-t)*.31);s.r=spread*4.13*(1-.46*smooth(sat((t-10.4)/2.6)));
-   s.center.copy(s.origin);s.center.y+=1.29*spread+.21*sat(t-10);s.center.x-=.074*t;
+   const t=s.age,spread=shapeCloud(s);
    vec.subVectors(g.camera.position,s.center);vec.y*=squash;
    const dist=vec.length();
    this.inside=Math.max(this.inside,clamp((s.r-dist)*.62)*s.fade);

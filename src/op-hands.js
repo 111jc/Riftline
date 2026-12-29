@@ -3,6 +3,9 @@ import {gearTier,linkTier} from './op-quality.js';
 import {dress} from './op-finish.js';
 import {Batch, PI, HALF, TAU, surface, rubber, iron, cloth, uniform, lit, glass} from './op-geometry.js';
 import {buildGlove} from './op-glove.js';
+import {viewKit,equipView,gloveChannels,tailorGlove,viewGeometry} from './v4/firstperson.js';
+import {leaseSleeves} from './v4/firstperson-sleeves.js';
+import {articulateWrist,guideElbow} from './v4/firstperson-wrist.js';
 
 const glove={...cloth(0x534f46),f:13};
 const palm=cloth(0x3a3934);
@@ -218,6 +221,10 @@ const leftPoses=[
   ['mag','mag',1,39,65],['narrow','mag',1,32,43],['wide','mag',1,45,83],
   ['top','mag',1,41,29],['broad','support',1,60,65],
 ];
+const fieldPoses=[...leftPoses,['slim','support']];
+// Close the centre of the grasp around narrow handguards while retaining
+// fingertip thickness on the outer sides of the grip.
+const slim=x=>x-.010*Math.tanh(x/.021);
 const rightPoses=[
   ['trigger','trigger'],['open','open',.14],['pinch','pinch'],['rest','trigger',.86],
   ['vertical','vertical'],['handle','mag',1,33,37],
@@ -233,26 +240,33 @@ function palmBasis(up,forward){
 }
 const holdTurn=palmBasis([0,.05,-1],[1,-.09,-.28]).multiply(palmBasis([0,1,0],[.085,.1,-1]).invert());
 const neutralize=holdTurn.clone().invert(),spin=new T.Quaternion(),vertex=new T.Vector3();
-function gloveGeometry(side,tier){
-  const poses=side<0?leftPoses:rightPoses;
+function gloveGeometry(side,tier,kit){
+  const poses=side<0?(kit?fieldPoses:leftPoses):rightPoses;
   let mesh;
   const positions=[],normals=[],anchors=Object.create(null);
   for(let i=0;i<poses.length;i++){
     const [name,pose,curl=1,width,depth]=poses[i],g=new Batch(false,tier,true);
     const {wrist}=buildGlove(g,side,pose,{curl,width,depth});
+    tailorGlove(g,side,kit);
     const a=new T.Vector3().fromArray(wrist).multiplyScalar(.001);
     const under=pose==='support';
     if(name==='broad')a.x*=1.09;
+    if(name==='slim')a.x=slim(a.x);
     anchors[name]={index:i-1,at:a,under};
     // All poses rotate about the anatomical joint, not the trigger origin.
     // Offsets of their contact points are blended separately in handPose().
     for(let j=0;j<g.p.length;j+=3){
       vertex.fromArray(g.p,j);
       if(name==='broad')vertex.x*=1.09;
+      if(name==='slim'){
+        const slope=1-(.010/.021)/Math.cosh(vertex.x/.021)**2;
+        g.n[j]/=slope;
+        vertex.x=slim(vertex.x);
+      }
       vertex.sub(a);
       if(under)vertex.applyQuaternion(neutralize);
       vertex.toArray(g.p,j);
-      if(under)vertex.fromArray(g.n,j).applyQuaternion(neutralize).toArray(g.n,j);
+      if(under)vertex.fromArray(g.n,j).normalize().applyQuaternion(neutralize).toArray(g.n,j);
     }
     if(under)a.applyQuaternion(neutralize);
     if(!mesh){mesh=g.bake();continue;}
@@ -265,7 +279,7 @@ function gloveGeometry(side,tier){
   mesh.morphTargetsRelative=false;
   mesh.morphAttributes.position=positions;mesh.morphAttributes.normal=normals;
   mesh.computeBoundingBox();mesh.computeBoundingSphere();
-  return mesh;
+  return kit?gloveChannels(mesh):mesh;
 }
 const sets=[];
 function elbowTail(g){
@@ -287,7 +301,14 @@ function handGeometry(tier){
 }
 export function hands(mat,appearance){
   dress(mat,appearance);
-  const cache=handGeometry(gearTier());
+  const kit=viewKit(appearance),sleeves=kit&&leaseSleeves(mat,kit);
+  equipView(mat,kit);
+  const gloves=kit&&viewGeometry(mat,'grip/'+kit.cut,tier=>{
+    const key=kit.cut+'/'+tier;
+    return sets[key]??=[gloveGeometry(-1,tier,kit),gloveGeometry(1,tier,kit)];
+  });
+  const get=t=>kit?[...gloves(t),...sleeves(t)]:handGeometry(t);
+  const cache=get(gearTier());
   const left=new T.Mesh(cache[0],mat),right=new T.Mesh(cache[1],mat);
   const foreL=new T.Mesh(cache[2],mat),foreR=new T.Mesh(cache[3],mat);
   left.add(foreL);right.add(foreR);
@@ -300,7 +321,7 @@ export function hands(mat,appearance){
     hand.frustumCulled=false;
   }
   linkTier(mat,t=>{
-    [left.geometry,right.geometry,foreL.geometry,foreR.geometry]=handGeometry(t);
+    [left.geometry,right.geometry,foreL.geometry,foreR.geometry]=get(t);
     // Every tier uses the same ordered pose table, so the current weights
     // and the attached wrist survive a live graphics preset change.
   });
@@ -360,6 +381,7 @@ export function aimForearm(root,hand,side,effort=0){
   axis.x=side*Math.max(.105,axis.x*side);
   axis.z=Math.max(.087,axis.z);
   axis.normalize();
+  if(hand.material.userData.viewKit)guideElbow(axis,side,hand,root,effort);
   hand.userData.elbow.copy(wrist).addScaledVector(axis,fore);
   const below=(wrist.y-.67*wrist.z+.132)/(.67*axis.z-axis.y);
   const aside=(-side*wrist.x-1.6*wrist.z+.143)/(side*axis.x+1.6*axis.z);
@@ -373,4 +395,5 @@ export function aimForearm(root,hand,side,effort=0){
   cuff.quaternion.setFromRotationMatrix(basisMatrix).premultiply(invHand.invert());
   roll.setFromAxisAngle(lengthAxis,hand.userData.twist);
   cuff.quaternion.multiply(roll);
+  articulateWrist(cuff,hand,side);
 }

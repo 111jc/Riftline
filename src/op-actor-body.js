@@ -1,4 +1,4 @@
-import {Batch,HALF,PI,TAU,cloth,uniform,rubber,iron,surface,lit,glass} from './op-geometry.js';
+import {Batch,HALF,PI,TAU,cloth,uniform,rubber,iron,surface,lit,glass,clamp,smooth} from './op-geometry.js';
 import {Tailor,lowerBody} from './op-rig.js';
 
 const sides=[-1,1],front=[0,PI,0],face=s=>[0,s*HALF,0];
@@ -16,21 +16,37 @@ function strapFastener(g,x,y,z,w,m=grip){
   g.box(x,y+1,z-12,w*.48,w*.39,7,web,1);
   g.box(x,y-4,z-16,w*.28,4,3,steel);
 }
-function shoulderCap(g,s,actor){
+function shoulderCap(g,s,actor,bodyJoint){
   const heavy=actor===2;
   const special=actor===5;
   const base=heavy?91:81;
-  g.loft([
-    [-348,0,0,49,46,.7],[-333,0,1,57,56],[-319,0,0,58,60],[-284,0,0,60,62,.8],
+  const joint=g.joint,r=heavy?69:61;
+  // Render a single sleeve shell, not two closed tubes. The elbow weights
+  // span the actual bend, while the inner shoulder blends back into the shirt.
+  const sleeveWeight=(x,y,z)=>{
+    if(y>1.419){
+      const anchor=smooth(clamp((y-1.419)/.105))*smooth(clamp((.272-Math.abs(x))/.095))*.78;
+      return [joint,bodyJoint,anchor];
+    }
+    const mid=joint+3;
+    if(y<=1.147)return [joint+1,mid,smooth(clamp((y-1.073)/.074))];
+    return [mid,joint,smooth(clamp((y-1.147)/.077))];
+  };
+  g.skinRegion(s<0?'sleeveL':'sleeveR',sleeveWeight,sleeve=>sleeve.loft([
+    [-615,0,0,38,37,.68],[-601,0,0,41,39],[-586,0,0,45,39],
+    [-553,0,1,48,43],[-533,0,2,51,45,.85],[-511,0,2,51,48],
+    [-493,0,1,56,48],[-466,0,1,57,51,.77],[-445,0,0,r,56],
+    [-411,0,2,r+2,58],[-372,0,2,r,60],[-348,0,1,57,57],
+    [-319,0,0,58,60],[-284,0,0,60,62,.8],
     [-266,0,-2,67,67],[-251,0,-2,64,65,.76],[-223,0,-2,62,68],[-199,0,-1,69,72],
     [-158,0,0,73,76],[-131,0,0,73,78,.82],[-93,0,-3,base,base+4],
     [-44,0,-4,base+5,base+6],[-11,0,0,base+4,base+7],[28,0,0,base-3,base-2],
     [55,0,0,base-14,base-11],[69,0,0,base-36,base-29],[74,0,0,21,27,.9]
-  ],fabric,16,.91,3.7);
+  ],fabric,16,.91,3.7));
   g.hose([[s*66,36,-32],[s*71,-39,-49],[s*63,-105,-44],[s*54,-185,-41]],2.93,web,6);
   g.loft([[-205,0,0,70,74,.72],[-201,0,0,74,77],[-181,0,0,75,80],[-175,0,0,72,77,.75]],web,14,.89);
-  const r=heavy?87:77;
-  g.under([s*r,-85,-5],[.01,.16*s,.075*s],p=>{
+  const shoulderRadius=heavy?87:77;
+  g.under([s*shoulderRadius,-85,-5],[.01,.16*s,.075*s],p=>{
     p.box(-s*5,0,0,36,132,126,web,11);
     p.box(s*14,0,0,14,117,114,plate,6);
     p.box(s*21,3,0,5,92,86,black,2);
@@ -49,19 +65,21 @@ function shoulderCap(g,s,actor){
     g.box(s*(base-26),18,-44,46,59,76,plate,8,[.35,-s*.3,s*.19]);
     g.box(s*(base-28),16,-83,34,10,12,marker[actor],2);
   }
-  g.ball(0,-311,21,59,66,61,web,12,7);
-  g.ball(s*9,-317,39,56,54,52,plate,12,7);
-  for(let i=-1;i<2;i++)g.box(s*7,-315+i*20,87,58,7,8,grip,2);
+  // The contoured elbow protector is a thin textile backing with a rubber
+  // face, following the same three-bone envelope as the sleeve. It is not a
+  // rigid ball at the upper arm pivot, so its silhouette follows the bend.
+  g.skinRegion(s<0?'elbowPatchL':'elbowPatchR',sleeveWeight,p=>{
+    p.ball(0,-315,43,52,59,21,web,12,7);
+    p.ball(0,-317,57,40,46,17,plate,11,7);
+    if(p.tier&&!p.distant){
+      p.hose([[-36,-338,56],[-33,-350,55],[-18,-362,54],[0,-366,54],[18,-362,54],[33,-350,55],[36,-338,56]],1.1,grip,5);
+      p.hose([[-36,-292,56],[-32,-280,55],[-17,-268,54],[0,-264,54],[17,-268,54],[32,-280,55],[36,-292,56]],1.1,grip,5);
+    }
+  });
 }
 function forearm(g,s,actor){
   const heavy=actor===2,wet=actor===5;
-  const r=heavy?69:61;
-  g.loft([
-    [-297,0,0,38,37,.68],[-283,0,0,41,39],[-268,0,0,45,39],
-    [-235,0,1,48,43],[-215,0,2,51,45,.85],[-193,0,2,51,48],
-    [-175,0,1,56,48],[-148,0,1,57,51,.77],[-127,0,0,r,56],
-    [-93,0,1,r+2,58],[-54,0,2,r,60],[-20,0,0,55,53,.81],[8,0,0,49,49],[24,0,0,39,40]
-  ],fabric,15,.9,3.4);
+  // The fabric is the contiguous sleeve authored with upper arm geometry.
   g.loft([[-287,0,0,43,40],[-272,0,0,45,42],[-241,0,0,47,45],[-232,0,0,45,42]],grip,13,.94);
   g.loft([[-222,0,0,52,48,.67],[-217,0,0,54,50],[-193,0,0,56,52],[-189,0,0,52,50,.7]],web,13,.92);
   g.box(s*47,-137,0,32,136,82,web,8,[.08,0,-s*.075]);
@@ -106,17 +124,25 @@ function hand(g,s){
     g.hose([[4,20,-21],[11,37,-43],[17,51,-68]],[9,11,6],grip,8);
   }
 }
-function shirt(g,actor){
+function shirt(g,actor,hipJoint,abdomenJoint){
   const slim=actor===1||actor===4;
   const chest=slim?177:actor===2?211:197;
   const waist=slim?146:167;
-  g.loft([
-    [-24,0,0,167,114,.74],[6,0,3,171,116],[49,0,5,waist+4,124],[77,0,4,waist,114,.79],
+  const bodyJoint=g.joint;
+  // The fabric is closed once, from pelvis through the chest. There are no
+  // separate caps at the belt, and the weights fade across an abdominal bone.
+  g.skinRegion('torso',(x,y,z)=>{
+    if(y<=1.08)return [hipJoint,abdomenJoint,smooth(clamp((y-.96)/.12))];
+    return [abdomenJoint,bodyJoint,smooth(clamp((y-1.08)/.14))];
+  },torso=>torso.loft([
+    [-196,0,9,98,102,.66],[-171,0,9,156,119,.8],[-109,0,6,186,129],
+    [-58,0,0,183,124],[-24,0,1,177,118],[6,0,3,171,116],
+    [49,0,5,waist+4,124],[77,0,4,waist,114,.79],
     [112,0,3,waist-3,117],[141,0,3,waist+7,122,.75],[187,0,3,waist+11,124],
     [245,0,0,chest-12,128],[286,0,-4,chest-3,138],[341,0,-2,chest,136],
     [383,0,-3,chest+3,132],[421,0,0,chest+8,120],[446,0,1,chest+14,106],
     [467,0,-1,chest-28,91],[487,0,-3,103,76],[491,0,-2,87,68]
-  ],fabric,19,.82,3.55);
+  ],fabric,19,.82,3.55));
   g.loft([[442,0,-6,75,67],[477,0,-8,70,71],[509,0,-19,69,79],[523,0,-27,67,75],[541,0,-28,58,69]],fold,16,.91,1.1);
   g.loft([[491,0,-16,88,82],[502,0,-21,81,88],[512,0,-23,77,84],[521,0,-26,72,80]],web,17,.89,1.6);
   g.hose([[0,14,-116],[0,92,-121],[0,168,-119],[0,254,-132],[0,326,-139],[0,388,-137],[0,468,-97]],6.2,web,7);
@@ -287,14 +313,18 @@ export function operatorRig(actor,tier){
   const key=actor*3+tier;
   if(shirtCache[key])return shirtCache[key];
   const t=lowerBody(new Tailor(false,tier),4);
-  t.part('body','hip',[0,1032,0],g=>shirt(g,actor));
+  const hipJoint=t.nodes.findIndex(n=>n.name==='hip'),abdomenJoint=t.nodes.length;
+  t.part('abdomen','hip',[0,1080,0],()=>{});
+  const bodyJoint=t.nodes.length;
+  t.part('body','hip',[0,1032,0],g=>shirt(g,actor,hipJoint,abdomenJoint));
   t.part('head','body',[0,1553,-37],()=>{});
   t.part('weapon','body',[120,1455,-307],()=>{});
   for(const s of sides){
     const k=s<0?'L':'R';
-    t.part('upper'+k,'body',[s*201,1465,0],g=>shoulderCap(g,s,actor));
+    t.part('upper'+k,'body',[s*201,1465,0],g=>shoulderCap(g,s,actor,bodyJoint));
     t.part('lower'+k,'body',[s*201,1147,0],g=>forearm(g,s,actor));
     t.part('palm'+k,'body',[s*201,865,0],g=>hand(g,s));
+    t.part('elbowBlend'+k,'body',[s*201,1147,0],()=>{});
   }
   return shirtCache[key]=t.complete();
 }

@@ -1,0 +1,95 @@
+/* Operator selection shares the in-game studio, camera and keyboard map. */
+.fitV4 .wardrobe{display:grid;grid-template-columns:18.8rem minmax(0,1fr) 23.8rem;grid-template-rows:minmax(0,1fr);gap:1.25rem;align-items:stretch}
+.fitV4 .wardrobe aside{display:flex;flex-direction:column;min-height:0}
+.fitV4 .sectionName{margin:0 0 .42rem;justify-content:space-between;white-space:nowrap}
+.fitV4 .sectionName small{letter-spacing:.05em;font-size:.83rem;color:#ffba84}
+.fitV4 .crew{display:block;position:relative;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#a5bdc866 transparent}
+.crewDivider{display:flex;align-items:center;gap:.65rem;height:1.67rem;font-size:.76rem;font-weight:650;color:#a8c1cd;letter-spacing:.12em}
+.crewDivider:after{content:'';flex:1;height:1px;background:var(--rule)}
+.fitV4 .crew button{height:2.21rem;display:grid;grid-template-columns:3.3rem 3.1rem minmax(0,1fr) 1.22rem 1.22rem;gap:.26rem;padding:0 .8rem 0 .62rem;margin:0;white-space:nowrap;border:none;border-bottom:1px solid #e6f3ff16;background:#0612191a}
+.fitV4 .crew button:hover,.fitV4 .crew button:focus-visible{background:#bfd2ec16}
+.fitV4 .crew button:focus-visible{outline-offset:-2px}
+.fitV4 .crew button.chosen{color:#ffca96;background:linear-gradient(90deg,#ff89343d,#f6b07105);box-shadow:inset .19rem 0 var(--orange)}
+.fitV4 .crew b{font-size:1rem;letter-spacing:.08em}
+.fitV4 .crew span{color:#d0dee4;font-size:.84rem;letter-spacing:.055em}
+.fitV4 .crew small{font-size:.8rem;color:#a6becb;letter-spacing:.045em;font-variant-numeric:tabular-nums}
+.fitV4 .crew .chosen :is(span,small){color:#ffcc9b}
+.fitV4 .crew .ico{grid-column:5;width:1rem}
+.fitV4 .crew .dutyMedal{grid-column:4;color:#7eeacb;width:1rem}
+.fitV4 .modelArea{align-self:stretch;display:flex;flex-direction:column;min-height:0}
+.fitV4 .modelArea:before{content:none}
+.fitV4 .viewer{height:auto;flex:1;min-height:0;touch-action:none}
+.fitV4 .viewer #world{cursor:grab}
+.fitV4 .viewer:active #world{cursor:grabbing}
+.fitV4 .modelArea>div:last-child{margin-top:.35rem;padding:.25rem 0 .46rem;gap:.9rem;flex-wrap:wrap}
+.fitV4 .modelArea .minor{color:#d9e8ee;font-size:.84rem}
+.fitV4 .modelArea .ico{width:1.04rem}
+.fitV4 .outfit{align-self:center;min-width:0;min-height:0}
+.crewTitle>small{color:#ffb574;font-size:.84rem;font-weight:600}
+.fitV4 .crewTitle h1{display:flex;align-items:baseline;gap:1rem;margin:.21rem 0 .77rem}
+.fitV4 .crewTitle h1 span{font-size:1.24rem;letter-spacing:.08em;color:#d6e6eb;font-weight:580}
+.fitV4 .aptitude{margin-bottom:.7rem;padding:.53rem .78rem}
+.fitV4 .aptitude p,.dutyCard p{font-size:.86rem;color:#e1edf2;line-height:1.55;margin:.31rem 0 0}
+.dutyCard{background:linear-gradient(98deg,#0a161cc9,#0a161c75);border-left:.15rem solid #ffab69;padding:.61rem .78rem .58rem;margin-bottom:.86rem}
+.dutyCard>div,.legacyHeader{display:flex;align-items:center;gap:.57rem}
+.dutyCard .ico{width:1.2rem;color:#ffbd83}
+.dutyCard span{font-size:.77rem;color:#ffc690}
+.dutyCard b{font-size:.99rem;color:#ffce9d}
+.dutyCard small,.legacyHeader small{margin-left:auto;font-size:.76rem;letter-spacing:.015em;color:#b2c4cc}
+.dutyCard div:first-child small{color:#ffce9d;font-size:.78rem}
+.dutyTrack{margin-top:.34rem;font-size:.82rem;color:#9cf8da}
+.dutyTrack progress{flex:1;width:0;min-width:0;height:.24rem;appearance:none;border:0;background:#cbdef337}
+.dutyTrack progress::-webkit-progress-bar{background:#cbdef31a}
+.dutyTrack progress::-webkit-progress-value{background:#82efd0}
+.legacyStyles{border-top:1px solid var(--rule);padding-top:.57rem}
+.legacyHeader{font-size:.83rem;color:#d0dadd;margin-bottom:.38rem}
+.legacyStyles .seg button{padding:.32rem;font-size:.8rem}
+.legacyStyles .seg .on{background:#b9cbd7;color:#12222b}
+.fitV4 .wardItems{margin:.53rem 0 .37rem;gap:.32rem}
+.fitV4 .wardItems button{font-size:.79rem;min-height:1.79rem;padding:.22rem .48rem;letter-spacing:.02em;gap:.44rem;border-color:#dbe7eb1a}
+.fitV4 .wardItems i{height:1.19rem;width:1.46rem}
+.fitV4 .wardItems .ico{width:.9rem;height:.95rem}
+.fitV4 .wardItems .chosen{border-color:#9ab4c369!important;box-shadow:none;background:#abcde419}
+.fitV4 .wardItems .chosen>.ico{color:#c1e5ef}
+.fitV4 .outfit>small{font-size:.77rem;letter-spacing:.015em;line-height:1.56;display:block}
+.fitV4 .outfit .wide{margin-top:.68rem}
+.rangeFilters .followToggle{white-space:nowrap;padding:.32rem .85rem;font-size:.89rem;min-height:2.48rem;color:#ffbb8b;border-color:#ffb97878}
+.result .dutyResult{color:#9be9d4;font-size:.96rem;margin:.45rem 0}
+@media(max-aspect-ratio:4/3){.rangeFilters .followToggle{margin-left:auto}.rangeFilters input{flex:1}}
+@media(max-aspect-ratio:5/4){
+ .fitV4 .wardrobe{grid-template-columns:16.7rem minmax(0,1fr) 21rem;gap:.84rem}
+ .fitV4 .crew button{grid-template-columns:2.93rem 2.79rem minmax(0,1fr) 1.13rem 1.13rem}
+}
+@media(max-width:760px) and (orientation:landscape){
+ .fitV4{--pad:2.8vw}
+ .fitV4 header{height:4rem}
+ .fitV4 .brand strong,.fitV4 .modelArea small{display:none}
+ .fitV4 nav{left:38%;gap:.12rem}
+ .fitV4 nav button,.fitV4 nav button:first-child{min-width:4rem;font-size:.9rem}
+ .fitV4 .system{gap:0}
+ .fitV4 footer{height:3.18rem}
+ .fitV4 .wardrobe{top:4.9rem;bottom:3.9rem;grid-template-columns:15.6rem minmax(0,1fr) 20rem;gap:.64rem}
+ .fitV4 .crew button{grid-template-columns:2.88rem 2.8rem minmax(0,1fr) 1.08rem 1.08rem;gap:.15rem;padding:0 .48rem}
+ .fitV4 .wardItems button{font-size:.75rem}
+ .fitV4 .dutyCard span{display:none}
+}
+@media(max-aspect-ratio:4/5),(max-width:670px) and (orientation:portrait){
+ .fitV4 .wardrobe{top:7.72rem;bottom:4.54rem;grid-template-columns:45% minmax(0,1fr);grid-template-rows:minmax(255px,48vh) auto;gap:1rem;overflow:auto}
+ .fitV4 .sectionName{gap:.16rem}
+ .fitV4 .sectionName h2{font-size:1.35rem}
+ .fitV4 .sectionName small{font-size:1rem}
+ .fitV4 .crew button{grid-template-columns:2.91rem 3.1rem minmax(0,1fr) 1rem 1rem;height:max(33px,3.6rem);padding:0 .22rem;gap:.1rem}
+ .fitV4 .crew b{font-size:1.25rem}
+ .fitV4 .crew span{font-size:1.06rem}
+ .fitV4 .crew small{font-size:.91rem}
+ .fitV4 .crewDivider{font-size:1rem;height:2.18rem}
+ .fitV4 .wardrobe .modelArea{width:100%}
+ .fitV4 .modelArea>div:last-child{gap:.18rem}
+ .fitV4 .modelArea .minor,.fitV4 .modelArea small{font-size:1.07rem}
+ .fitV4 .outfit{grid-column:1/-1;overflow:visible;padding:0 .4rem .7rem}
+ .fitV4 .crewTitle h1{font-size:2.6rem}
+ .fitV4 .aptitude p,.fitV4 .dutyCard p,.fitV4 .legacyHeader,.fitV4 .outfit .seg button,.fitV4 .wardItems button,.fitV4 .dutyTrack{font-size:1.36rem}
+ .fitV4 .outfit small,.fitV4 .outfit kbd,.fitV4 .dutyCard span{font-size:1.16rem}
+ .fitV4 .aptitude b,.fitV4 .dutyCard b,.fitV4 .outfit .wide{font-size:1.55rem}
+ .fitV4 .wardItems button,.fitV4 .outfit .seg button,.fitV4 .outfit .wide{min-height:3.7rem}
+}

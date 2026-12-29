@@ -1,5 +1,6 @@
 // A separately built loopback team client. No sockets, room tickets or host
 // dependencies are bundled into the portable single-player executable.
+import './v4/client.js';
 import {initUI} from './ui.js';
 import {normalize,weapons,modes,clamp,profile} from './data.js';
 import {KeyEditor} from './key-settings.js';
@@ -51,7 +52,7 @@ function stage(title,content){
  menu.innerHTML='<div class="arenaStage"><div class="arenaCard"><span>RIFTLINE　 /　 本机联机测试</span><h1>'+title+'</h1>'+content+'</div></div>'
 }
 function lobby(){
- stage('团队作战','<div class="arenaSelect"><label>主武器<select id="primary">'+options(gunList,43)+'</select></label><label>副武器<select id="secondary">'+options(gunList,5)+'</select></label><label>干员外观<select id="actor">'+options(actors)+'</select></label><label>画质<select id="quality">'+options(grades.map(v=>v.name),1)+'</select></label></div><p>本地测试房使用统一的基础装备。双方由服务器分队。当前开放枪战、攀爬和快速复活，建筑破坏、穿透、道具及干员技能关闭。</p><p id="status">使用本机房主提供的一次性链接进入，进度与单机存档独立。</p><div class="arenaJoin"><button id="arenaKeys" class="outline" data-act="keys">按键设置</button><button id="join" class="primary">进入房间</button></div>');
+ stage('团队作战','<div class="arenaSelect"><label>主武器<select id="primary">'+options(gunList,43)+'</select></label><label>副武器<select id="secondary">'+options(gunList,5)+'</select></label><label>干员外观　·　'+actors.length+' 套<select id="actor">'+options(actors)+'</select></label><label>画质<select id="quality">'+options(grades.map(v=>v.name),1)+'</select></label></div><p>服务器自动分队，所有干员使用相同的命中范围和基础装备。头顶蓝色标记表示队友。本房间开放枪战、攀爬和快速复活，关闭建筑破坏、穿透、道具及干员技能。</p><p id="status">使用本机房主提供的一次性链接进入，进度与单机存档独立。</p><div class="arenaJoin"><button id="arenaKeys" class="outline" data-act="keys">按键设置</button><button id="join" class="primary">进入房间</button></div>');
  if(!/^[a-zA-Z0-9_-]{32}$/.test(ticket)||location.hostname!=='127.0.0.1'||location.protocol!=='http:'){
   el('status').textContent='请使用本机服务端生成的完整房间链接。';el('join').disabled=true;return;
  }
@@ -123,17 +124,28 @@ async function start(hello){
  setOperatorQuality(p.quality);world.hidden=false;
  screen=new Screen(world,p);await prepareFieldTextures();if(stopped)return;
  game=new Mission(screen,p,audio,null,new ReplicaRoster());
- await game.field.ready;if(stopped)return;
+ // Preload the shared V4 rig and its shaders before the server starts the
+ // spawn clock. The first visible peer can then clone the same resources.
+ await Promise.all([game.field.ready,game.body?.ready]);if(stopped)return;
  const renderer=new ArenaView(game,session);
  Object.assign(game.state,{speed:0,strafe:0,forward:0});game.eyePos.copy(game.camera.position);
  game.view(.001,inp);screen.probe(game);
- await screen.warmup(game);if(stopped)return;
+ el('status').textContent='正在准备干员外观与场景光照…';
+ const reserve=game.director.prepared;
+ try{
+  await reserve.stage(game,hello.teamSize);if(stopped)return;
+  await screen.warmup(game);
+ }finally{reserve.unstage()}
+ if(stopped)return;
  await hud.warmup(game);if(stopped)return;
  session.progress=performance.now();
  if(!session.ready()){stop('房间暂时无法加入');return}
  while(!session.last&&!stopped)await new Promise(requestAnimationFrame);
  if(stopped)return;
  renderer.draw(.001,inp,performance.now(),true);
+ await game.director.whenReady();if(stopped)return;
+ // Replace the warm-up buffer before uncovering the live player's view.
+ screen.draw(game,0);
  view=renderer;menu.hidden=true;hud.canvas.hidden=false;
  mouse.reset(performance.now());last=readyAt=performance.now();
  raf=requestAnimationFrame(loop);

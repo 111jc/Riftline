@@ -105,7 +105,9 @@ export class ImpactSystem {
   if(this.g.rules?.bars===false)return;
   const c=h.c,t=this.g.time;
   if(!e||e.hp<=0)return;
-  position.copy(e.pos);position.y+=2.042;position.project(this.g.camera);
+  position.copy(e.headAnchor||e.pos);
+  position.y+=e.headAnchor ? .39 : 2.042;
+  position.project(this.g.camera);
   if(position.z<0||position.z>=1||Math.abs(position.x)>.992||Math.abs(position.y)>.968)return;
   const cx=h.w*.5,cy=h.h*.5;
   let x=Math.round(cx*(position.x+1)),y=Math.round(cy*(1-position.y));

@@ -2,6 +2,8 @@ import * as T from 'three';
 import {Batch, HALF, PI, clamp, smooth, ramp, iron, cloth, rubber, surface, uniform, tone} from './op-geometry.js';
 import {finish,dress} from './op-finish.js';
 import {gearTier,linkTier} from './op-quality.js';
+import {viewKit,equipView} from './v4/firstperson.js';
+import {legwear,settleLegwear} from './v4/firstperson-legs.js';
 
 const bootSole=rubber(0x26292a),bootUpper=cloth(0x514d3f),bootToe=rubber(0x373834);
 const stitch=cloth(0x958972),edge=cloth(0x776b55),web=cloth(0x403d34),buck=iron(0x565954);
@@ -111,9 +113,31 @@ function boot(g,side,player,c){
     g.box(0,-37,-146,12,2,4,edge,0,[.18,0,0]);
   }
 }
-function pants(g,s,player,c){
+function pants(g,s,player,c,soft=false,hinge=false){
   const n=player?16:9;
-  g.loft([
+  if(soft){
+    const joint=g.joint;
+    g.skinRegion(s<0?'trouserL':'trouserR',(x,y,z)=>{
+      if(y>.938)return [joint,0,.82*smooth(clamp((y-.938)/.09))];
+      // In the full operator use a knee halfway rotation: each half of
+      // the fabric bend has only half the angular change, preserving volume.
+      if(hinge){
+        const mid=joint+3;
+        if(y<=.545)return [joint+1,mid,smooth(clamp((y-.48)/.065))];
+        return [mid,joint,smooth(clamp((y-.545)/.09))];
+      }
+      return [joint,joint+1,1-smooth(clamp((y-.49)/.145))];
+    },cloth=>cloth.loft([
+      [-830,0,6,49,56,.63],[-813,0,4,60,64],[-796,0,6,60,68],
+      [-781,0,0,55,62,.73],[-762,0,0,60,64],[-730,0,1,63,72],
+      [-694,0,6,60,70,.7],[-653,0,6,66,73],[-619,0,13,72,77],
+      [-574,0,12,74,81],[-543,0,6,69,75,.8],[-490,0,3,71,73],
+      [-464,0,1,72,75],[-445,0,2,73,80],[-421,0,3,76,83],
+      [-379,s*2,6,75,89,.7],[-343,s*2,6,80,93],[-290,s*3,6,83,99],
+      [-238,0,4,87,103,.86],[-145,0,0,94,114],[-79,0,-2,98,123],
+      [-18,-s*3,2,101,125,.84],[35,-s*5,2,86,102,.7]
+    ],c.fabric,16,.92,3.6));
+  }else g.loft([
     [-485,0,0,60,63,.59],[-463,0,0,70,77],[-435,0,3,73,83],[-379,s*2,6,75,89,.7],
     [-343,s*2,6,80,93],[-290,s*3,6,83,99],[-238,0,4,87,103,.86],
     [-145,0,0,94,114],[-79,0,-2,98,123],[-18,-s*3,2,101,125,.84],[35,-s*5,2,86,102,.7]
@@ -143,9 +167,9 @@ function pants(g,s,player,c){
     }
   }
 }
-function leg(g,s,player,c){
+function leg(g,s,player,c,soft=false){
   const n=player?15:10;
-  g.loft([
+  if(!soft)g.loft([
     [-385,0,6,49,56,.63],[-368,0,4,60,64],[-351,0,0,61,68],[-336,0,0,55,62,.73],
     [-317,0,0,60,67],[-285,0,1,63,72],[-249,0,6,60,70,.7],[-208,0,9,66,73],
     [-174,0,13,72,77],[-129,0,12,74,81],[-98,0,6,69,75,.8],[-45,0,3,71,73],
@@ -180,11 +204,12 @@ function leg(g,s,player,c){
   }
 }
 
-export function lowerBody(tailor,variant=3,unarmoured=false){
-  const player=variant===3;
+export function lowerBody(tailor,variant=3,unarmoured=false,continuous=false){
+  const player=variant===3,hinge=variant===4,soft=hinge||continuous;
   const c=variant>=3?{...bodyColors[3],webbing:{...bodyColors[3].webbing,f:13},plate:{...bodyColors[3].plate,f:14}}:bodyColors[variant];
   tailor.part('hip',null,[0,hips,0],g=>{
-    g.loft([
+    // Full-body operators have a single connected torso/pelvis fabric shell.
+    if(!soft)g.loft([
       [-154,0,9,98,102,.66],[-129,0,9,156,119,.8],[-67,0,6,186,129],
       [-16,0,0,183,124],[24,0,0,176,117],[62,0,3,167,112,.76]
     ],c.fabric,player?18:12,.75,2.2);
@@ -250,9 +275,10 @@ export function lowerBody(tailor,variant=3,unarmoured=false){
   });
   for(const s of sides){
     const id=s<0?'L':'R';
-    tailor.part('leg'+id,'hip',[s*104,hips,0],g=>pants(g,s,player,c));
-    tailor.part('shin'+id,'leg'+id,[s*104,knee,0],g=>leg(g,s,player,c));
+    tailor.part('leg'+id,'hip',[s*104,hips,0],g=>pants(g,s,player,c,soft,hinge));
+    tailor.part('shin'+id,'leg'+id,[s*104,knee,0],g=>leg(g,s,player,c,soft));
     tailor.part('boot'+id,'shin'+id,[s*104,heel,0],g=>boot(g,s,player,c));
+    if(hinge)tailor.part('kneeBlend'+id,'leg'+id,[s*104,knee,0],()=>{});
   }
   return tailor;
 }
@@ -298,7 +324,7 @@ export function settleProne(bones,amount,cycle=0,speed=0){
     const d=Math.min(thigh+shin-.0001,Math.hypot(v,forward));
     let turn=Math.acos(Math.min(1,Math.max(-1,(d*d-thigh*thigh-shin*shin)/(2*thigh*shin))));
     let start=Math.atan2(forward,v)+Math.atan2(shin*Math.sin(turn),thigh+shin*Math.cos(turn));
-    const kneel=ramp(.18,.455,u);
+    const kneel=ramp(.075,.74,u);
     // The knees touch down first. From that moment they slide back against
     // the floor while the pelvis settles, instead of folding through it.
     const padHeight=.124+flex*.022;
@@ -318,6 +344,7 @@ export function settleProne(bones,amount,cycle=0,speed=0){
 }
 
 // Lead with one knee and tuck the trailing leg for the crossing phase.
+const originalTuck=[new T.Quaternion(),new T.Quaternion(),new T.Quaternion()];
 export function tuckLegs(bones,climb,vault=0){
   if(!(climb>0))return;
   const tuck=ramp(.065,.35,climb)*(1-ramp(.714,.955,climb));
@@ -328,7 +355,12 @@ export function tuckLegs(bones,climb,vault=0){
   for(const s of sides){
     const weight=tuck*ramp(.04,.32,climb-(s<0?.09:0));
     const lift=weight*(s>0?.391:.227);
-    if(weight>.001)plant(bones,s,bones.hip.position.y,s>0?.351:.173,s*.098,lift,.138*weight,-.13*weight);
+    if(weight>.001){
+      const id=s<0?'L':'R',parts=[bones['leg'+id],bones['shin'+id],bones['boot'+id]];
+      parts.forEach((bone,i)=>originalTuck[i].copy(bone.quaternion));
+      plant(bones,s,bones.hip.position.y,s>0?.351:.173,s*.098,lift,.138*weight,-.13*weight);
+      parts.forEach((bone,i)=>bone.quaternion.slerp(originalTuck[i],1-weight));
+    }
   }
 }
 const playerGeometry=[];
@@ -338,10 +370,14 @@ function legsPattern(tier,unarmoured){
 }
 export function createLegs(scene,appearance){
   const unarmoured=appearance?.vest===0;
-  const rig=createRig(scene,legsPattern(gearTier(),unarmoured),true);
+  const kit=viewKit(appearance),clothing=kit&&legwear(kit,t=>new Tailor(false,t));
+  const pattern=t=>clothing?clothing.get(t):legsPattern(t,unarmoured);
+  const rig=createRig(scene,pattern(gearTier()),true);
   dress(rig.mat,appearance);
+  equipView(rig.mat,kit,true);
+  if(clothing)rig.mat.addEventListener('dispose',clothing.release);
   const {bones,root,mesh}=rig;
-  linkTier(rig.mat,t=>{mesh.geometry=legsPattern(t,unarmoured).geometry});
+  linkTier(rig.mat,t=>{mesh.geometry=pattern(t).geometry});
   root.name='Operator | lower body';
   let cycle=0;
   function update(dt,state={}){
@@ -363,14 +399,23 @@ export function createLegs(scene,appearance){
       const wave=s*Math.sin(cycle),rise=Math.max(0,s*Math.cos(cycle));
       const stride=wave*move*(.29+.117*sprint);
       const f=(.08+.267*look-s*(.082-.069*look))*(1-slide)+forward*stride+slide*(.736-s*.057)+(s<0?.19:-.062)*air;
-      const lat=s*(.073+.063*look+.097*squat+.031*slide)+strafe*stride;
-      const lift=rise*move*(.112+.053*sprint)+air*(.174-s*.044)+slide*.066;
-      const reach=Math.sqrt(Math.max(0,.877**2-(height-.112-lift)**2-lat*lat));
+      let lat=s*(.073+.063*look+.097*squat+.031*slide)+strafe*stride;
+      const lift=rise*move*(.112+.053*sprint)+air*(.174-s*.044)+slide*(clothing ? .025 : .066);
+      const radiusSq=Math.max(0,.877**2-(height-.112-lift)**2);
+      if(clothing){
+        // Keep the inward step on its own side of the centre line. At a
+        // full-speed diagonal reserve vertical reach for the planted boot.
+        const side=s*lat,limit=Math.min(.269,.94*Math.sqrt(radiusSq));
+        const spread=side<.061 ? .061-.068*Math.tanh((.061-side)/.068) : side;
+        lat=s*Math.min(limit,spread);
+      }
+      const reach=Math.sqrt(Math.max(0,radiusSq-lat*lat));
       bones[s<0?'shinL':'shinR'].rotation.z=0;
       plant(bones,s,height,Math.max(-reach,Math.min(reach,f)),lat,lift,.81*slide-.25*rise*move-.24*air,-s*.12*slide);
     }
     settleProne(bones,state.prone||0,state.crawlCycle??cycle,speed);
     tuckLegs(bones,state.climb||0,state.vault||0);
+    if(clothing)settleLegwear(bones,state.prone||0);
   }
   return {root,update,dispose:rig.dispose};
 }

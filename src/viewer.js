@@ -3,6 +3,7 @@ import {createMeleeModel} from './melee.js';
 import * as T from 'three';
 import {createGun,createOperator} from './operators.js';
 import {createProp} from './fleet.js';
+import {shade} from './effects.js';
 import {clamp} from './data.js';
 import sky from '../assets/sky.webp';
 let panorama;
@@ -13,7 +14,7 @@ export class Viewer{
   const scene=this.scene=new T.Scene();
   this.actor=appearance?createOperator(scene,appearance,id,skin,parts):null;
   this.pose=pose;
-  const model=this.model=this.actor?.root||(blade!==null?createMeleeModel(blade):box?createProp('supply'):createGun(id,skin,parts));
+  const model=this.model=this.actor?.root||(blade!==null?createMeleeModel(blade,0,screen.profile):box?createProp('supply'):createGun(id,skin,parts));
   this.rotor=new T.Group();scene.add(this.rotor);this.rotor.add(model);
   const b=new T.Box3().setFromObject(model);model.position.sub(b.getCenter(new T.Vector3()));
   let size=b.getSize(new T.Vector3());
@@ -22,6 +23,17 @@ export class Viewer{
   if(blade!==null){this.yaw=.28;this.pitch=.04;this.zoom=1.18;}
   if(this.actor){
    model.position.set(0,-.91,0);this.width=1.23;this.height=1.88;
+   // Turntable shadows retain the scale and perspective of the boots.
+   const contact=shade(model,1.24,.88,.91);
+   const ring=new T.Mesh(new T.RingGeometry(.651,.654,100),new T.MeshBasicMaterial({
+    color:0x86aec3,transparent:true,opacity:.26,depthWrite:false
+   }));
+   ring.rotation.x=-Math.PI/2;ring.position.y=-.006;model.add(ring);
+   this.floor=[contact,ring];contact.position.y=.0015;
+   host.setAttribute('aria-busy','true');
+   this.actor.ready?.then(()=>host.setAttribute('aria-busy','false'),()=>{
+    if(host.isConnected)host.setAttribute('aria-label','干员加载失败，请重新选择');
+   });
    this.yaw=pose.yaw;this.pitch=pose.pitch;this.zoom=pose.zoom;
    this.actor.update(0,{time:0,display:true});
   }
@@ -80,6 +92,7 @@ export class Viewer{
   this.host.style.setProperty('--loot',color);this.host.classList.add('unseal');
  }
  dispose(){
+  for(const prop of this.floor||[]){prop.geometry.dispose();prop.material.dispose()}
   const canvas=this.screen.canvas;canvas.hidden=true;document.getElementById('app').prepend(canvas);
   this.actor?.dispose();this.model.userData.dispose?.();this.scene.clear();this.screen.clear();
  }

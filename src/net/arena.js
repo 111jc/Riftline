@@ -3,6 +3,7 @@ import {Vector3} from 'three';
 import {roomRules,roundSeconds,teamMode} from '../room.js';
 import {createTeamState,scoreTeamKill,advanceTeam,HARDPOINT} from '../team-rules.js';
 import {ArenaPlayer} from './player.js';
+import {addTraversal} from './traversal.js';
 
 const vec=()=>new Vector3();
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
@@ -27,9 +28,9 @@ function init(options){
   return {map,mode,hz,dt:1/hz,teamSize,teamGoal,rules,duration,field};
 }
 
-// The three hit spheres match Mission.trace. Character cosmetics never enter
-// either this calculation or the collision radius used in ArenaPlayer.move.
-function bodyCenter(p,j,out){
+// The host and the arena's visual reticle share these three hit spheres.
+// Character cosmetics never enter this calculation or player collision.
+export function bodyCenter(p,j,out){
   if(j===2)return out.copy(p.eyePos);
   const offset=j===1?.54:0;
   out.copy(p.pos);
@@ -42,7 +43,7 @@ function exposed(field,origin,p,j){
   const distance=to.length();
   return distance<.002||!field.ray(origin,to.multiplyScalar(1/distance),distance-.002);
 }
-function bodyDistance(p,origin,dir,limit,cover,out,field,shotOrigin){
+export function bodyDistance(p,origin,dir,limit,cover,out,field,shotOrigin){
   let closest=limit;
   for(let j=0;j<3;j++){
     const {x,y,z}=bodyCenter(p,j,center).sub(origin);
@@ -62,7 +63,7 @@ function bodyDistance(p,origin,dir,limit,cover,out,field,shotOrigin){
   return closest;
 }
 
-function actorState(p,self){
+export function actorState(p,self){
   const state={id:p.id,team:p.team,actor:p.actor,pos:pack(p.pos),yaw:quant(p.yaw),pitch:quant(p.pitch),
     hp:quant(p.hp),armor:quant(p.armor),weapon:p.weapon,slot:p.slot,ads:quant(p.ads),crouch:quant(p.crouch),
     eye:quant(p.eye),eyePos:pack(p.eyePos),lean:quant(p.lean),grounded:p.grounded,speed:quant(p.speed),sprint:quant(p.sprint),
@@ -80,6 +81,28 @@ function actorState(p,self){
     proneYaw:quant(p.proneYaw),crawlCycle:quant(p.state.crawlCycle||0),
     vault:p.state.vault||0,climbHeight:quant(p.state.climbHeight||0),climbYaw:quant(p.state.climbYaw||0),
     climbReach:quant(p.state.climbReach||0),grabDistance:quant(p.state.grabDistance||0),grabHeight:quant(p.state.grabHeight||0)});
+  else if(p.hp>0){
+    // Only the visible body receives these animation phases. Do not expose
+    // the owner's input, ammunition, velocity, collision plan or hit log.
+    // Describe the visible aim, never a pellet trajectory. On the discharge
+    // tick the kick spring has already advanced for the *next* shot.
+    const fired=p.firedTick===p.arena.tick;
+    state.yaw=quant(fired?p.firedYaw:p.yaw+p.kick.drift+p.swayYaw);
+    state.pitch=quant(fired?p.firedPitch:clamp(p.pitch+p.kick.rise+p.swayPitch,-1.54,1.54));
+    if(p.nearWall>.001)state.nearWall=quant(p.nearWall);
+    if(p.climb>0){
+      state.vault=p.state.vault||0;
+      state.climbHeight=quant(p.state.climbHeight);
+      state.climbYaw=quant(p.state.climbYaw);
+      state.grabDistance=quant(p.state.grabDistance);
+      state.ledgeHeight=quant(p.state.grabHeight+p.eyePos.y-p.pos.y);
+    }else if(p.prone>0){
+      state.proneYaw=quant(p.proneYaw);
+      state.crawlCycle=quant(p.state.crawlCycle);
+    }else if(!p.grounded)state.jump=quant(clamp((1-p.velocity.y/6.65)*.5,.0001,.9999));
+    if(p.switchAt>p.arena.tick)state.switchProgress=quant(Math.max(.0001,1-(p.switchAt-p.arena.tick)/p.switchTicks));
+  }
+  if(p.climb>0&&p.hp>0)addTraversal(state,p.state);
   return state;
 }
 
@@ -88,7 +111,7 @@ export class Arena{
     Object.assign(this,init(options));
     Object.assign(this,createTeamState(this.mode,this.teamGoal));
     this.players=new Map();this.tick=0;this.time=0;this.end=null;this.disposed=false;
-    this.blasts=[];this.blastID=0;
+    this.observer=options.observer??null;this.blasts=[];this.blastID=0;
     this.rounds=[];this.active=[];this.pool=[];this.contact={player:null,head:false};
     this.random=typeof options.random==='function'?options.random:Math.random;
   }
@@ -143,6 +166,7 @@ export class Arena{
   }
   launch(p,w){
     const yaw=p.yaw+p.kick.drift+p.swayYaw,pitch=clamp(p.pitch+p.kick.rise+p.swayPitch,-1.54,1.54);
+    p.firedTick=this.tick;p.firedYaw=yaw;p.firedPitch=pitch;
     const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
     muzzle.set(-sy*cp,sp,-cy*cp);right.set(cy,0,-sy);up.crossVectors(right,muzzle);
     const cone=w.spread*(w.base===3?1-p.ads*.21:
@@ -155,11 +179,13 @@ export class Arena{
       b.origin.copy(p.eyePos);
       b.velocity.copy(muzzle);
       if(w.base===3||p.ads<.8||p.speed>.3||p.kick.spread>1.11){
-        const angle=this.random()*Math.PI*2,offset=cone*Math.sqrt(this.random());
+        const rng=p.spreadRandom??this.random;
+        const angle=rng()*Math.PI*2,offset=cone*Math.sqrt(rng());
         b.velocity.addScaledVector(right,Math.cos(angle)*offset).addScaledVector(up,Math.sin(angle)*offset).normalize();
       }
       b.velocity.multiplyScalar(w.velocity);
       this.rounds.push(b);
+      this.observer?.launch(b);
     }
   }
   recycle(i){
@@ -187,6 +213,8 @@ export class Arena{
         limit=bodyDistance(p,from,direction,limit,cover,this.contact,this.field,b.origin);
       }
       const victim=this.contact.player;
+      if(this.observer&&(victim||cover<=distance||distance>=range-b.distance-eps))
+        this.observer.impact(b,from.clone().addScaledVector(direction,limit),victim);
       if(b.weapon.launcher&&(victim||cover<=distance||distance>=range-b.distance-eps)){
         from.addScaledVector(direction,Math.max(0,limit-.055));
         this.blast(b,from);this.recycle(i);
@@ -196,6 +224,7 @@ export class Arena{
       }else if(cover<=distance||distance>=range-b.distance-eps)this.recycle(i);
       else{
         from.addScaledVector(direction,distance);b.distance+=distance;
+        this.observer?.flight(b);
         if(from.y<-.25)this.recycle(i);
       }
     }
@@ -232,6 +261,7 @@ export class Arena{
     const shooter=b.author,w=b.weapon,friendly=shooter.team===victim.team;
     let amount=area??w.damage*distanceFactor(distance,w.range)*(head?2.74:1);
     if(friendly&&shooter!==victim)amount*=this.rules.friendly;
+    if(this.observer)amount=this.observer.guard(b,victim,amount);
     if(!(amount>0)||victim.hp<=0)return;
     const absorb=Math.min(victim.armor,amount*.7),actual=absorb+Math.min(victim.hp,amount-absorb);
     victim.armor-=absorb;victim.hp=Math.max(0,victim.hp-amount+absorb);
@@ -249,7 +279,7 @@ export class Arena{
     victim.hitTakenAmount=(victim.hitTakenTick===this.tick?victim.hitTakenAmount:0)+actual;
     victim.hitTakenTick=this.tick;
     if(!friendly){
-      if(!b.volley?.scored){shooter.hits++;if(b.volley)b.volley.scored=true}
+      if(!b.source&&!b.volley?.scored){shooter.hits++;if(b.volley)b.volley.scored=true}
       shooter.lastHit=this.tick;
       const prior=shooter.lastImpact?.tick===this.tick?shooter.lastImpact:null;
       const lethal=victim.hp<=eps,kill=lethal||!!prior?.kill;
@@ -260,6 +290,7 @@ export class Arena{
       const metres=prior?.kill&&!lethal?prior.distance:Math.round(distance);
       shooter.lastImpact={tick:this.tick,kind,amount:quant(actual+(prior?.amount||0)),head:crit,kill,broken,armor,distance:metres};
     }
+    this.observer?.damage(b,victim,actual,head,victim.hp<=eps,absorb);
     if(victim.hp>eps)return;
     victim.hp=0;victim.deaths++;victim.respawn=this.rules.respawn;
     victim.controls.clear();victim.velocity.set(0,0,0);
@@ -282,10 +313,12 @@ export class Arena{
       p.prepare(dt);active.push(p);
     }
     this.separate();
+    this.observer?.beforeShots(active);
     // Everyone moves before any shot is generated, and every player's
     // eligible shot is committed before the first impact is resolved.
     for(const p of active){p.aimPose(dt);p.shoot();p.controls.next()}
     this.resolveRounds();
+    this.observer?.afterShots(active);
     const result=advanceTeam(this,{mode:this.mode,dt,time:this.time,duration:this.duration,
       sites:this.field.sites,actors:active});
     if(result.ended){
@@ -311,10 +344,10 @@ export class Arena{
       contested:this.contested,zoneTeam:this.zoneTeam,end:this.end?{...this.end}:null,
       player:viewer?actorState(viewer,true):null,actors,scoreboard,explosions:this.explosions(viewer)};
   }
-  dispose(){
+  dispose(keepField=false){
     if(this.disposed)return;
     this.disposed=true;this.players.clear();this.contact.player=null;
-    this.blasts.length=this.active.length=this.rounds.length=this.pool.length=0;this.field.dispose?.();
+    this.blasts.length=this.active.length=this.rounds.length=this.pool.length=0;if(!keepField)this.field.dispose?.();
   }
 }
 

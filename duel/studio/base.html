@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>断层行动 · 对战与观战台</title><style>/*style*/</style></head><body>
+<canvas id="world"></canvas><canvas id="hud"></canvas>
+<div id="status"><strong>断层行动</strong><p>正在载入实机地图与回放…</p></div>
+<div id="dock" hidden>
+<div id="track"><div id="marks"></div><input aria-label="回放进度" type="range" min="0" max="1" step="0.001" value="0" id="seek"></div>
+<div class="tools">
+<button id="play" class="prime" title="空格">▶ 播放</button><b id="clock"></b>
+<button id="prev" title="上一次击杀，左方向键">‹</button><button id="next" title="下一次击杀，右方向键">›</button>
+<select id="speed" aria-label="播放速度"><option>0.1×</option><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option><option>4×</option></select>
+<select id="mode" aria-label="机位"></select><button id="focus" title="Tab 切换选手"></button>
+<button id="trail" title="T 切换击杀轨迹">弹道 ✓</button>
+<button id="vol" title="M 切换声音">声音 ✓</button>
+<button id="hide" title="H 隐藏，移动鼠标可恢复">收起</button>
+<div class="fill"></div><button id="record">● 录制</button><button id="trainingBtn">训练</button><button id="dataBtn">战报</button><button id="board" hidden>积分榜</button>
+<button id="library">回放</button><button id="help">设置</button><button id="race" class="prime">新建比赛</button>
+</div></div>
+<div id="toast" hidden></div>
+<dialog id="modal"><header><strong id="title"></strong><button id="close">关闭 ×</button></header>
+<section id="config">
+<div class="group"><label>画质<select id="quality"><option>流畅</option><option selected>均衡</option><option>高清</option><option>超高</option><option>极致</option><option>超级写实</option></select></label>
+<label>画面信息<select id="hudMode"><option>完整转播</option><option>仅标记和准星</option><option>纯净镜头</option></select></label>
+<label><input type="checkbox" id="labels" checked> 上帝视角姓名牌</label></div>
+<p>固定渲染比例。纯净镜头可另按 T 关闭击杀弹道。按 H 收起操作栏，录制文件不会拍入操作栏。</p>
+<div class="keys">
+<b>1 / 2 / 3</b><span>第一人称 / 越肩跟随 / 自由飞行</span>
+<b>4 / 5 / 0</b><span>战术俯瞰 / 双人环绕 / 自动导播</span>
+<b>鼠标拖动 · 滚轮</b><span>转动自由、环绕镜头及缩放。跟随时按 F 换肩</span>
+<b>W A S D · Q E</b><span>自由飞行移动和升降。按住 Shift 加速</span>
+<b>空格 · Tab</b><span>播放或暂停 · 切换选手（自动导播转到选手视角）</span>
+<b>← → · , .</b><span>上次或下次击杀 · 逐帧前后移动</span>
+<b>[ ] · G</b><span>上一回合 / 下一回合 · 回看本回合终结瞬间</span>
+<b>V</b><span>显示选手的延迟感知和操作记录（需裁判记录）</span>
+<b>H · U · M · T</b><span>操作栏 / 画面信息 / 声音 / 弹道</span>
+<b>R · ? · Esc</b><span>录制 / 帮助 / 关闭面板</span></div>
+<p>录制会保存当前镜头及游戏声音，不使用麦克风。结束后自动下载。自由飞行不锁定鼠标。</p></section>
+<section id="files">
+<label class="drop">打开对局数据<input type="file" id="load" accept=".json"></label>
+<div class="group"><button id="save" class="prime">保存当前对局</button><button id="audit">下载裁判记录</button><button id="reset">回到内置示范</button></div>
+<label class="drop">关联同场裁判记录，按 V 看选手感知<input type="file" id="loadAudit" accept=".json"></label>
+<p>对局文件包含比赛事件和姿态，离线即可观看。裁判记录额外保留双方每一次看到的信息和返回的操作，内置示范赛和刚完成的比赛可直接下载。重新打开录像无需执行参赛代码。</p>
+</section>
+<section id="practice">
+<div class="group"><label>训练枪械<select id="paperGun"></select></label><button id="feedback">下载双方训练数据</button></div>
+<div id="drills"></div>
+<p>22 米靶。两方都先看同一把枪不压枪时的弹着点，再用自己的代码控枪。坐标以靶心为原点，三张图使用相同比例。比较平均脱靶距离时请同时看开火数量。</p>
+</section>
+<section id="reports"><div id="report"></div></section>
+<section id="series">
+<p>沿用新建比赛中的地图、武器、技能、种子和时限。一次选 3 至 8 份 JS 文件，每两份打同一套换边赛。胜 3 分，平 1 分，负 0 分。同分看净胜回合，再看有效伤害。</p>
+<label>选择全部参赛程序，文件名即选手名<input type="file" multiple accept=".js,.txt" id="pool"></label>
+<div class="group"><button id="tournament" class="prime">开始循环赛</button><button id="leagueConfig">设置赛制</button><button id="saveLeague" disabled>保存积分与结果</button></div>
+<p id="leagueInfo"></p><div id="standings"></div></section>
+<section id="setup">
+<p>每侧导入一个实现 <code>think(s)</code> 的 JS 文本。未导入的一方使用示范脚本。比赛在本地独立线程无画面运行，结束后可直接回看。</p>
+<div class="group"><label>蓝方选手<input id="nameA" maxlength="24" value="猎隼"><input id="fileA" type="file" accept=".js,.txt"></label><label>橙方选手<input id="nameB" maxlength="24" value="磐石"><input id="fileB" type="file" accept=".js,.txt"></label></div>
+<div class="group"><label>实机地图<select id="map"></select></label><label>换边组数<select id="pairs"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></label>
+<label>每局限时<select id="limit"><option>12</option><option selected>18</option><option>25</option><option>35</option><option>45</option></select></label><label>比赛种子<input id="seed" type="number" min="0" max="4294967295" value="36028"></label></div>
+<div class="group"><label>双方主武器<select id="gun"></select></label><label>双方干员技能<select id="skill"></select></label></div>
+<p>双方使用同样的武器、技能与训练时间。每组打两次并交换出生点。视听延迟 200 毫秒，决策每秒 20 次。超时按控区时间、有效伤害判定。完整规则见战报。</p>
+<div class="group"><button id="go" class="prime">训练并开赛</button><button id="league">多选手循环赛</button><button id="sampleA">下载猎隼示例</button><button id="sampleB">下载磐石示例</button></div><p id="progress"></p>
+</section></dialog>
+<script type="application/json" id="data">__DATA__</script>
+<script type="application/json" id="logs">__AUDIT__</script>
+<script type="application/json" id="engine">__ENGINE__</script>
+<script>/*game*/</script></body></html>
